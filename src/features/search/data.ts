@@ -17,12 +17,7 @@ interface RawFeedPinRow {
   height: number;
   status: PinStatus;
   created_at: string;
-}
-
-interface RawCreatorRow {
-  id: string;
-  username: string;
-  display_name: string;
+  creator: FeedPinCreator | FeedPinCreator[] | null;
 }
 
 export interface FeedQueryOptions {
@@ -35,35 +30,25 @@ export interface SearchQueryOptions extends FeedQueryOptions {
   query: string;
 }
 
-async function hydrateFeedPins(
+const FEED_PIN_SELECT =
+  "id, owner_id, title, image_path, width, height, status, created_at, creator:profiles!pins_owner_id_fkey(username, display_name)";
+
+function hydrateFeedPins(
   supabase: Awaited<ReturnType<typeof createClient>>,
   rows: RawFeedPinRow[],
   limit: number
-): Promise<FeedPageResult> {
+): FeedPageResult {
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
-
-  const ownerIds = Array.from(new Set(pageRows.map((row) => row.owner_id)));
-  const creatorMap = new Map<string, FeedPinCreator>();
-
-  if (ownerIds.length > 0) {
-    const { data: profiles } = await supabase
-      .from("profiles")
-      .select("id, username, display_name")
-      .in("id", ownerIds);
-
-    for (const profile of (profiles ?? []) as RawCreatorRow[]) {
-      creatorMap.set(profile.id, {
-        username: profile.username,
-        display_name: profile.display_name,
-      });
-    }
-  }
 
   const items: FeedPinItem[] = pageRows.map((row) => {
     const { data: urlData } = supabase.storage
       .from("pins-public")
       .getPublicUrl(row.image_path);
+
+    const creator = Array.isArray(row.creator)
+      ? (row.creator[0] ?? null)
+      : row.creator;
 
     return {
       id: row.id,
@@ -74,7 +59,7 @@ async function hydrateFeedPins(
       height: row.height,
       status: row.status,
       created_at: row.created_at,
-      creator: creatorMap.get(row.owner_id) ?? null,
+      creator,
     };
   });
 
@@ -102,9 +87,7 @@ export async function getFeedPage(
 
   let query = supabase
     .from("pins")
-    .select(
-      "id, owner_id, title, image_path, width, height, status, created_at"
-    )
+    .select(FEED_PIN_SELECT)
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
     .limit(limit + 1);
@@ -126,7 +109,11 @@ export async function getFeedPage(
     throw new Error(`Failed to load feed: ${error.message}`);
   }
 
-  return hydrateFeedPins(supabase, (data ?? []) as RawFeedPinRow[], limit);
+  return hydrateFeedPins(
+    supabase,
+    (data ?? []) as unknown as RawFeedPinRow[],
+    limit
+  );
 }
 
 export async function searchPinsPage(
@@ -142,9 +129,7 @@ export async function searchPinsPage(
 
   let query = supabase
     .from("pins")
-    .select(
-      "id, owner_id, title, image_path, width, height, status, created_at"
-    )
+    .select(FEED_PIN_SELECT)
     .textSearch("search_vector", trimmed, {
       type: "websearch",
       config: "english",
@@ -170,5 +155,9 @@ export async function searchPinsPage(
     throw new Error(`Failed to search pins: ${error.message}`);
   }
 
-  return hydrateFeedPins(supabase, (data ?? []) as RawFeedPinRow[], limit);
+  return hydrateFeedPins(
+    supabase,
+    (data ?? []) as unknown as RawFeedPinRow[],
+    limit
+  );
 }

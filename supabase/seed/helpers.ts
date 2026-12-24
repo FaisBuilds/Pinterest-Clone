@@ -53,6 +53,16 @@ export interface ClevelandArtworkPayload {
   } | null;
 }
 
+export interface OpenverseImagePayload {
+  id: string;
+  title?: string | null;
+  creator?: string | null;
+  license?: string | null;
+  url?: string | null;
+  foreign_landing_url?: string | null;
+  thumbnail?: string | null;
+}
+
 export interface SeedPinDraft {
   id: string;
   sourceKey: string;
@@ -323,6 +333,84 @@ export function mapClevelandArtworkToSeedDraft(
     tags,
     imageUrl,
   };
+}
+
+export function mapOpenverseImageToSeedDraft(
+  image: OpenverseImagePayload,
+  category: { slug: string; label: string; extraTags: string[] }
+): SeedPinDraft | null {
+  const id = (image.id ?? "").trim();
+  const imageUrl = (image.thumbnail ?? image.url ?? "").trim();
+  if (!id || !imageUrl || !/^https?:\/\//i.test(imageUrl)) {
+    return null;
+  }
+
+  const rawTitle = (image.title ?? "")
+    .replace(/\.(jpe?g|png|webp|gif)$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const title = (rawTitle || `${category.label} Inspiration`).slice(0, 100);
+  const creator = (image.creator ?? "Openverse contributor").trim();
+  const license = (image.license ?? "cc").toUpperCase();
+  const description =
+    `Photo by ${creator} (CC ${license}) via Openverse · ${category.label} inspiration.`.slice(
+      0,
+      500
+    );
+  const sourceKey = `openverse:${id}`;
+
+  const sourceCandidate = image.foreign_landing_url ?? image.url ?? null;
+  const sourceUrl =
+    sourceCandidate && /^https?:\/\//i.test(sourceCandidate)
+      ? sourceCandidate
+      : null;
+
+  const tags = normalizeSeedTags([
+    category.slug,
+    ...category.extraTags,
+    "inspiration",
+  ]);
+
+  return {
+    id: deterministicUuid(sourceKey),
+    sourceKey,
+    title,
+    description,
+    sourceUrl,
+    declaration: "not_sure",
+    status: "unverified",
+    tags,
+    imageUrl,
+  };
+}
+
+/**
+ * Round-robin interleaves items across source buckets so the default home feed
+ * displays a balanced mix of categories instead of clustering one source first.
+ */
+export function interleaveByBucket<T>(
+  buckets: ReadonlyArray<ReadonlyArray<T>>
+): T[] {
+  const result: T[] = [];
+  let maxLen = 0;
+  for (const bucket of buckets) {
+    if (bucket.length > maxLen) {
+      maxLen = bucket.length;
+    }
+  }
+
+  for (let i = 0; i < maxLen; i++) {
+    for (const bucket of buckets) {
+      const item = bucket[i];
+      if (item !== undefined) {
+        result.push(item);
+      }
+    }
+  }
+
+  return result;
 }
 
 export function buildPngWithAiXmp(basePng: Buffer): Buffer {

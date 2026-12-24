@@ -1,4 +1,6 @@
 import type { User } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
+import { cache } from "react";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { usernameSchema } from "@/lib/validation/auth";
@@ -7,8 +9,20 @@ import type { Profile, ProfileBoardSummary, ProfilePinSummary } from "./types";
 const PROFILE_COLUMNS =
   "id, username, display_name, avatar_url, bio, role, human_only, created_at, updated_at";
 
-export async function getCurrentUser(): Promise<User | null> {
+export const getCurrentUser = cache(async (): Promise<User | null> => {
   if (!hasSupabasePublicEnv()) {
+    return null;
+  }
+
+  // Fast path for visitors without a Supabase session cookie
+  const cookieStore = await cookies();
+  const hasAuthCookie = cookieStore
+    .getAll()
+    .some(
+      (cookie) =>
+        cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token")
+    );
+  if (!hasAuthCookie) {
     return null;
   }
 
@@ -18,9 +32,9 @@ export async function getCurrentUser(): Promise<User | null> {
     return null;
   }
   return data.user;
-}
+});
 
-export async function getCurrentProfile(): Promise<Profile | null> {
+export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   const user = await getCurrentUser();
   if (!user) {
     return null;
@@ -38,7 +52,7 @@ export async function getCurrentProfile(): Promise<Profile | null> {
   }
 
   return data as Profile;
-}
+});
 
 export async function getProfileByUsername(
   rawUsername: string

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { DM_Sans, Geist_Mono } from "next/font/google";
 import { SiteHeader } from "@/components/site-header";
 import "./globals.css";
@@ -14,10 +14,40 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+export const viewport: Viewport = {
+  themeColor: "#e60023",
+};
+
 export const metadata: Metadata = {
-  title: "Pinboard — Visual Discovery Student Project",
+  title: {
+    default: "Pinboard — Visual Discovery & Inspiration",
+    template: "%s · Pinboard",
+  },
   description:
-    "A student software construction project for visual discovery with Human-Only Mode.",
+    "Discover, save, and organize visual ideas across interiors, photography, architecture, food, travel, and verified human art with Human-Only Mode.",
+  applicationName: "Pinboard",
+  keywords: [
+    "visual discovery",
+    "pinboard",
+    "inspiration",
+    "moodboards",
+    "human-only mode",
+    "photography",
+    "design",
+  ],
+  openGraph: {
+    title: "Pinboard — Visual Discovery & Inspiration",
+    description:
+      "Discover, save, and organize visual ideas with optional Human-Only Mode filtering.",
+    type: "website",
+    siteName: "Pinboard",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Pinboard — Visual Discovery & Inspiration",
+    description:
+      "Discover, save, and organize visual ideas with optional Human-Only Mode filtering.",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

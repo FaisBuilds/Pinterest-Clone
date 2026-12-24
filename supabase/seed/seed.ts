@@ -6,12 +6,15 @@ import { loadSupabaseIntegrationEnv } from "../../tests/integration/env";
 import {
   buildPngWithAiXmp,
   deterministicUuid,
+  interleaveByBucket,
   mapClevelandArtworkToSeedDraft,
   mapMetObjectToSeedDraft,
+  mapOpenverseImageToSeedDraft,
   mapPexelsPhotoToSeedDraft,
   mapPicsumPhotoToSeedDraft,
   type ClevelandArtworkPayload,
   type MetObjectPayload,
+  type OpenverseImagePayload,
   type PexelsPhotoPayload,
   type PicsumPhotoPayload,
   type SeedPinDraft,
@@ -19,9 +22,54 @@ import {
 
 const MET_TARGET_COUNT = 50;
 const CLEVELAND_TARGET_COUNT = 40;
+const OPENVERSE_PER_CATEGORY_COUNT = 8;
 const PEXELS_TARGET_COUNT = 40;
 const PICSUM_TARGET_COUNT = 40;
 const AI_TARGET_COUNT = 10;
+
+const OPENVERSE_CATEGORIES: ReadonlyArray<{
+  slug: string;
+  label: string;
+  query: string;
+  extraTags: string[];
+}> = [
+  {
+    slug: "interior",
+    label: "Interior Design",
+    query: "minimalist interior living room",
+    extraTags: ["home-decor", "design", "room"],
+  },
+  {
+    slug: "architecture",
+    label: "Architecture",
+    query: "modern architecture facade",
+    extraTags: ["building", "design", "urban"],
+  },
+  {
+    slug: "food",
+    label: "Food & Coffee",
+    query: "latte coffee pastry food photography",
+    extraTags: ["coffee", "recipe", "cafe"],
+  },
+  {
+    slug: "nature",
+    label: "Nature & Plants",
+    query: "indoor plants botanical greenery",
+    extraTags: ["plants", "botanical", "garden"],
+  },
+  {
+    slug: "fashion",
+    label: "Fashion",
+    query: "street style fashion outfit",
+    extraTags: ["style", "outfit", "streetwear"],
+  },
+  {
+    slug: "travel",
+    label: "Travel",
+    query: "scenic coastal mountain travel",
+    extraTags: ["landscape", "wanderlust", "photography"],
+  },
+];
 
 const AI_SAMPLE_SPECS: ReadonlyArray<{
   key: string;
@@ -549,6 +597,46 @@ async function fetchClevelandDrafts(
   return drafts;
 }
 
+async function fetchOpenverseLifestyleDrafts(
+  perCategory: number
+): Promise<SeedPinDraft[][]> {
+  const buckets: SeedPinDraft[][] = [];
+  const seenIds = new Set<string>();
+
+  for (const category of OPENVERSE_CATEGORIES) {
+    const bucket: SeedPinDraft[] = [];
+    try {
+      const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(category.query)}&page_size=${perCategory * 2}&license_type=commercial`;
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(15_000),
+        headers: { "User-Agent": "PinboardStudentProjectSeed/1.0" },
+      });
+      if (!res.ok) {
+        console.warn(
+          `Openverse API returned HTTP ${res.status} for "${category.slug}"; continuing.`
+        );
+        buckets.push(bucket);
+        continue;
+      }
+      const body = (await res.json()) as {
+        results?: OpenverseImagePayload[];
+      };
+      for (const item of body.results ?? []) {
+        const mapped = mapOpenverseImageToSeedDraft(item, category);
+        if (mapped && !seenIds.has(mapped.id) && bucket.length < perCategory) {
+          seenIds.add(mapped.id);
+          bucket.push(mapped);
+        }
+      }
+    } catch (err) {
+      console.warn(`Failed to fetch Openverse "${category.slug}":`, err);
+    }
+    buckets.push(bucket);
+  }
+
+  return buckets;
+}
+
 async function upsertPinWithImage(
   admin: SupabaseClient,
   ownerId: string,
@@ -706,12 +794,38 @@ async function main(): Promise<void> {
     `Cleveland Museum of Art pins: ${clevelandInserted} inserted, ${clevelandSkipped} already existed (fetched ${clevelandDrafts.length}).`
   );
 
+  // 3b. Seed ~48 Openverse lifestyle pins across 6 Pinterest categories (keyless)
+  console.log(
+    `Checking Openverse lifestyle seed (${OPENVERSE_CATEGORIES.length * OPENVERSE_PER_CATEGORY_COUNT} unverified pins across ${OPENVERSE_CATEGORIES.length} categories)...`
+  );
+  const openverseBuckets = await fetchOpenverseLifestyleDrafts(
+    OPENVERSE_PER_CATEGORY_COUNT
+  );
+  const openverseDrafts = interleaveByBucket(openverseBuckets);
+  let openverseInserted = 0;
+  let openverseSkipped = 0;
+  for (const draft of openverseDrafts) {
+    const outcome = await upsertPinWithImage(
+      admin,
+      memberUserId,
+      draft,
+      () => fetchAndCompressImage(draft.imageUrl ?? ""),
+      existingPinIds
+    );
+    if (outcome === "inserted") openverseInserted++;
+    if (outcome === "skipped") openverseSkipped++;
+  }
+  console.log(
+    `Openverse lifestyle pins: ${openverseInserted} inserted, ${openverseSkipped} already existed (fetched ${openverseDrafts.length}).`
+  );
+
   // 4. Seed ~40 modern photography pins (unverified): Pexels if API key set, otherwise keyless Picsum (Unsplash)
   const pexelsKey = loadOptionalEnvVar("PEXELS_API_KEY");
   const hasRealPexelsKey =
     pexelsKey &&
     pexelsKey.trim().length > 0 &&
     pexelsKey.trim() !== "your-pexels-api-key";
+  let photoDraftIds: string[] = [];
 
   if (hasRealPexelsKey) {
     console.log(
@@ -721,6 +835,7 @@ async function main(): Promise<void> {
       pexelsKey.trim(),
       PEXELS_TARGET_COUNT
     );
+    photoDraftIds = pexelsDrafts.map((d) => d.id);
     let pexelsInserted = 0;
     let pexelsSkipped = 0;
     for (const draft of pexelsDrafts) {
@@ -742,6 +857,7 @@ async function main(): Promise<void> {
       `Checking Picsum (Unsplash) seed (${PICSUM_TARGET_COUNT} unverified pins)...`
     );
     const picsumDrafts = await fetchPicsumDrafts(PICSUM_TARGET_COUNT);
+    photoDraftIds = picsumDrafts.map((d) => d.id);
     let picsumInserted = 0;
     let picsumSkipped = 0;
     for (const draft of picsumDrafts) {
@@ -906,6 +1022,39 @@ async function main(): Promise<void> {
       { onConflict: "board_id,pin_id", ignoreDuplicates: true }
     );
   }
+
+  // 7. Interleave seeded pin timestamps in round-robin order across all categories
+  // so page 1 of the default feed shows a vibrant mix (while keeping dates in the
+  // past so any real user upload always appears at the very top).
+  const aiPinIds = AI_SAMPLE_SPECS.slice(0, AI_TARGET_COUNT).map((spec) =>
+    deterministicUuid(spec.key)
+  );
+  const interleavedSeedIds = interleaveByBucket([
+    openverseDrafts.map((d) => d.id),
+    photoDraftIds,
+    metDrafts.map((d) => d.id),
+    clevelandDrafts.map((d) => d.id),
+    aiPinIds,
+    demoPinIds,
+  ]).filter((id) => existingPinIds.has(id));
+
+  const baseTimestampMs = Date.parse("2026-12-20T12:00:00.000Z");
+  const stepMs = 15 * 60 * 1000;
+  const batchSize = 20;
+  for (let i = 0; i < interleavedSeedIds.length; i += batchSize) {
+    const slice = interleavedSeedIds.slice(i, i + batchSize);
+    await Promise.all(
+      slice.map((pinId, offset) => {
+        const ts = new Date(
+          baseTimestampMs - (i + offset) * stepMs
+        ).toISOString();
+        return admin.from("pins").update({ created_at: ts }).eq("id", pinId);
+      })
+    );
+  }
+  console.log(
+    `Interleaved feed timestamps across ${interleavedSeedIds.length} seeded pins.`
+  );
 
   console.log("Seed complete (idempotent).");
 }

@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import { isValidUuid } from "@/lib/validation/pins";
@@ -10,7 +11,11 @@ import type {
   RelatedPin,
 } from "./types";
 
-interface RawPinRow {
+interface RawEmbeddedPinTagRow {
+  tags: PinTag | PinTag[] | null;
+}
+
+interface RawPinDetailRow {
   id: string;
   owner_id: string;
   image_path: string;
@@ -22,6 +27,8 @@ interface RawPinRow {
   declaration: PinDeclaration;
   status: PinStatus;
   created_at: string;
+  creator: PinCreator | PinCreator[] | null;
+  pin_tags: RawEmbeddedPinTagRow[] | null;
 }
 
 interface RawRelatedPinRow {
@@ -33,64 +40,65 @@ interface RawRelatedPinRow {
   status: PinStatus;
 }
 
-export async function getPinDetailById(
-  pinId: string
-): Promise<PinDetail | null> {
-  if (!hasSupabasePublicEnv() || !isValidUuid(pinId)) {
-    return null;
+export const getPinDetailById = cache(
+  async (pinId: string): Promise<PinDetail | null> => {
+    if (!hasSupabasePublicEnv() || !isValidUuid(pinId)) {
+      return null;
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("pins")
+      .select(
+        "id, owner_id, image_path, width, height, title, description, source_url, declaration, status, created_at, creator:profiles!pins_owner_id_fkey(id, username, display_name, avatar_url), pin_tags(tags(id, name))"
+      )
+      .eq("id", pinId)
+      .maybeSingle();
+
+    if (error || !data) {
+      return null;
+    }
+
+    const row = data as unknown as RawPinDetailRow;
+    const creator = Array.isArray(row.creator)
+      ? (row.creator[0] ?? null)
+      : row.creator;
+
+    if (!creator) {
+      return null;
+    }
+
+    const tags: PinTag[] = [];
+    for (const link of row.pin_tags ?? []) {
+      const embedded = Array.isArray(link.tags) ? link.tags[0] : link.tags;
+      if (embedded && embedded.id && embedded.name) {
+        tags.push(embedded);
+      }
+    }
+    tags.sort((a, b) => a.name.localeCompare(b.name));
+
+    const { data: publicUrlData } = supabase.storage
+      .from("pins-public")
+      .getPublicUrl(row.image_path);
+
+    return {
+      id: row.id,
+      owner_id: row.owner_id,
+      image_path: row.image_path,
+      width: row.width,
+      height: row.height,
+      title: row.title,
+      description: row.description,
+      source_url: row.source_url,
+      declaration: row.declaration,
+      status: row.status,
+      created_at: row.created_at,
+      imageUrl: publicUrlData.publicUrl,
+      creator,
+      tags,
+    };
   }
-
-  const supabase = await createClient();
-  const { data: pinData, error: pinError } = await supabase
-    .from("pins")
-    .select(
-      "id, owner_id, image_path, width, height, title, description, source_url, declaration, status, created_at"
-    )
-    .eq("id", pinId)
-    .maybeSingle();
-
-  if (pinError || !pinData) {
-    return null;
-  }
-
-  const pin = pinData as RawPinRow;
-
-  const [creatorResult, pinTagsResult] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("id, username, display_name, avatar_url")
-      .eq("id", pin.owner_id)
-      .maybeSingle(),
-    supabase.from("pin_tags").select("tag_id").eq("pin_id", pin.id),
-  ]);
-
-  if (creatorResult.error || !creatorResult.data) {
-    return null;
-  }
-
-  const tagIds = (pinTagsResult.data ?? []).map((row) => row.tag_id as string);
-  let tags: PinTag[] = [];
-
-  if (tagIds.length > 0) {
-    const { data: tagRows } = await supabase
-      .from("tags")
-      .select("id, name")
-      .in("id", tagIds)
-      .order("name", { ascending: true });
-    tags = (tagRows ?? []) as PinTag[];
-  }
-
-  const { data: publicUrlData } = supabase.storage
-    .from("pins-public")
-    .getPublicUrl(pin.image_path);
-
-  return {
-    ...pin,
-    imageUrl: publicUrlData.publicUrl,
-    creator: creatorResult.data as PinCreator,
-    tags,
-  };
-}
+);
 
 export async function getRelatedPinsByTags(
   pinId: string,

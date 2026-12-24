@@ -23,9 +23,9 @@ function PinboardLogo({ compact = false }: { compact?: boolean }) {
     >
       <span
         aria-hidden="true"
-        className="inline-flex size-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-xs"
+        className="inline-flex size-9 items-center justify-center rounded-full bg-primary text-base font-extrabold text-primary-foreground shadow-xs"
       >
-        PB
+        P
       </span>
       {!compact ? <span className="pr-1.5">Pinboard</span> : null}
     </Link>

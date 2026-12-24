@@ -59,6 +59,45 @@ export const searchRequestSchema = feedRequestSchema.extend({
   q: searchQuerySchema.default(""),
 });
 
+export interface FeedCategory {
+  readonly slug: string;
+  readonly label: string;
+  readonly query: string;
+}
+
+const DEFAULT_FEED_CATEGORY: FeedCategory = {
+  slug: "all",
+  label: "All",
+  query: "",
+};
+
+export const FEED_CATEGORIES: readonly FeedCategory[] = [
+  DEFAULT_FEED_CATEGORY,
+  { slug: "interior", label: "Interior", query: "interior" },
+  { slug: "architecture", label: "Architecture", query: "architecture" },
+  { slug: "food", label: "Food & Coffee", query: "food" },
+  { slug: "photography", label: "Photography", query: "photography" },
+  { slug: "nature", label: "Nature & Plants", query: "nature" },
+  { slug: "fashion", label: "Fashion", query: "fashion" },
+  { slug: "travel", label: "Travel", query: "travel" },
+  { slug: "art", label: "Art & Painting", query: "painting" },
+  { slug: "ceramics", label: "Ceramics", query: "ceramic" },
+  { slug: "prints", label: "Prints", query: "print" },
+  { slug: "ai-art", label: "AI Art", query: "ai-art" },
+] as const;
+
+export function resolveFeedCategory(
+  raw: string | string[] | undefined
+): FeedCategory {
+  const value = (Array.isArray(raw) ? raw[0] : raw)?.trim().toLowerCase();
+  if (!value) {
+    return DEFAULT_FEED_CATEGORY;
+  }
+  return (
+    FEED_CATEGORIES.find((cat) => cat.slug === value) ?? DEFAULT_FEED_CATEGORY
+  );
+}
+
 /**
  * Computes responsive masonry column count per FEED-1:
  * ~2 columns on mobile (360px+) up to 6 columns on wide desktop.

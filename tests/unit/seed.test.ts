@@ -6,8 +6,10 @@ import { isValidUuid } from "@/lib/validation/pins";
 import {
   buildPngWithAiXmp,
   deterministicUuid,
+  interleaveByBucket,
   mapClevelandArtworkToSeedDraft,
   mapMetObjectToSeedDraft,
+  mapOpenverseImageToSeedDraft,
   mapPexelsPhotoToSeedDraft,
   mapPicsumPhotoToSeedDraft,
   normalizeSeedTags,
@@ -179,6 +181,44 @@ describe("seed idempotency and mapping helpers", () => {
         images: { web: { url: "https://example.com/b.jpg" } },
       })
     ).toBeNull();
+  });
+
+  it("maps Openverse lifestyle images with category tags and interleaves buckets round-robin", () => {
+    const mapped = mapOpenverseImageToSeedDraft(
+      {
+        id: "7dd96b2b-0744-44b3-81e5-0bea0763d64c",
+        title: "Minimalist_Living_Room.jpg",
+        creator: "Studio North",
+        license: "by",
+        foreign_landing_url: "https://flickr.com/photos/example",
+        thumbnail: "https://api.openverse.org/v1/images/7dd9/thumb/",
+      },
+      {
+        slug: "interior",
+        label: "Interior Design",
+        extraTags: ["home-decor", "design"],
+      }
+    );
+
+    expect(mapped).not.toBeNull();
+    expect(mapped?.id).toBe(
+      deterministicUuid("openverse:7dd96b2b-0744-44b3-81e5-0bea0763d64c")
+    );
+    expect(mapped?.title).toBe("Minimalist Living Room");
+    expect(mapped?.status).toBe("unverified");
+    expect(mapped?.tags).toContain("interior");
+    expect(mapped?.description).toContain("Studio North");
+
+    expect(
+      mapOpenverseImageToSeedDraft(
+        { id: "", thumbnail: "https://example.com/a.jpg" },
+        { slug: "interior", label: "Interior", extraTags: [] }
+      )
+    ).toBeNull();
+
+    expect(
+      interleaveByBucket([["a1", "a2", "a3"], ["b1", "b2"], ["c1"]])
+    ).toEqual(["a1", "b1", "c1", "a2", "b2", "a3"]);
   });
 
   it("builds a PNG containing IPTC DigitalSourceType trainedAlgorithmicMedia XMP", async () => {

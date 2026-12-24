@@ -1,5 +1,6 @@
 import { io } from "next/cache";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { getCurrentProfile } from "@/features/auth/data";
 import {
   HUMAN_ONLY_COOKIE_NAME,
@@ -12,7 +13,7 @@ import {
  * - Visitors: persisted in the `human_only` cookie
  * - Default: false (off)
  */
-export async function getHumanOnlyMode(): Promise<boolean> {
+export const getHumanOnlyMode = cache(async (): Promise<boolean> => {
   await io();
   const cookieStore = await cookies();
   const profile = await getCurrentProfile();
@@ -22,4 +23,4 @@ export async function getHumanOnlyMode(): Promise<boolean> {
   }
 
   return parseHumanOnlyCookie(cookieStore.get(HUMAN_ONLY_COOKIE_NAME)?.value);
-}
+});

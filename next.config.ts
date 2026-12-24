@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   serverExternalPackages: ["exifr", "sharp"],
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",

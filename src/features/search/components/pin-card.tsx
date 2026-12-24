@@ -29,7 +29,7 @@ export function PinCard({ pin, priority = false }: PinCardProps) {
             height={pin.height}
             priority={priority}
             sizes="(max-width: 640px) 50vw, (max-width: 900px) 33vw, (max-width: 1200px) 25vw, (max-width: 1440px) 20vw, 17vw"
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.015]"
+            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />
 
           {/* Pinterest-style dark hover overlay with top-right red Save pill */}
@@ -39,7 +39,7 @@ export function PinCard({ pin, priority = false }: PinCardProps) {
           />
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-3 right-3 rounded-full bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground opacity-0 shadow-sm transition-opacity duration-200 group-hover:opacity-100"
+            className="pointer-events-none absolute top-3 right-3 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground opacity-0 shadow-sm transition-all duration-200 group-hover:opacity-100"
           >
             Save
           </span>

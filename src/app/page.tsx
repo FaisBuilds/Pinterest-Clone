@@ -1,16 +1,36 @@
 import { Suspense } from "react";
+import { CategoryBar } from "@/features/search/components/category-bar";
 import { InfinitePinFeed } from "@/features/search/components/infinite-pin-feed";
 import { PinGridSkeleton } from "@/features/search/components/pin-grid-skeleton";
-import { getFeedPage } from "@/features/search/data";
+import { getFeedPage, searchPinsPage } from "@/features/search/data";
 import { getHumanOnlyMode } from "@/features/verification/preference";
+import { resolveFeedCategory } from "@/lib/validation/search";
 import { HUMAN_ONLY_LIMITATION_TEXT } from "@/lib/validation/verification";
 
-async function HomeFeedSection() {
-  const humanOnly = await getHumanOnlyMode();
-  const initialPage = await getFeedPage({ humanOnly });
+interface HomePageProps {
+  searchParams: Promise<{ category?: string | string[] }>;
+}
+
+async function HomeFeedSection({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string | string[] }>;
+}) {
+  const [resolvedParams, humanOnly] = await Promise.all([
+    searchParams,
+    getHumanOnlyMode(),
+  ]);
+  const category = resolveFeedCategory(resolvedParams.category);
+  const isFilteredCategory = category.slug !== "all";
+
+  const initialPage = isFilteredCategory
+    ? await searchPinsPage({ query: category.query, humanOnly })
+    : await getFeedPage({ humanOnly });
 
   return (
     <div className="space-y-4">
+      <CategoryBar activeSlug={category.slug} />
+
       {humanOnly ? (
         <div
           data-testid="hom-active-banner"
@@ -22,30 +42,37 @@ async function HomeFeedSection() {
       ) : null}
 
       <InfinitePinFeed
-        key={humanOnly ? "feed-hom-on" : "feed-hom-off"}
+        key={`${category.slug}-${humanOnly ? "hom-on" : "hom-off"}`}
         initialItems={initialPage.items}
         initialNextCursor={initialPage.nextCursor}
-        endpoint="/api/feed"
-        emptyTitle={humanOnly ? "No verified human pins yet" : "No pins yet"}
+        endpoint={isFilteredCategory ? "/api/search" : "/api/feed"}
+        searchQuery={isFilteredCategory ? category.query : undefined}
+        emptyTitle={
+          isFilteredCategory
+            ? `No ${category.label.toLowerCase()} pins yet`
+            : humanOnly
+              ? "No verified human pins yet"
+              : "No pins yet"
+        }
         emptyDescription={
           humanOnly
-            ? "Turn off Human-Only Mode to view unverified pins, or submit proof on your uploads."
-            : "Be the first to share a visual reference with the community."
+            ? "Turn off Human-Only Mode to view unverified pins in this category, or explore All pins."
+            : "Try another category or upload a pin to share with the community."
         }
-        emptyActionHref="/create"
-        emptyActionLabel="Upload a pin"
+        emptyActionHref={isFilteredCategory ? "/" : "/create"}
+        emptyActionLabel={isFilteredCategory ? "View all pins" : "Upload a pin"}
       />
     </div>
   );
 }
 
-export default function Home() {
+export default function Home({ searchParams }: HomePageProps) {
   return (
-    <main className="mx-auto w-full max-w-[1680px] flex-1 px-3 pt-2 pb-10 sm:px-5">
+    <main className="mx-auto w-full max-w-[1680px] flex-1 px-3 pt-1 pb-10 sm:px-5">
       <h1 className="sr-only">Pinboard</h1>
 
       <Suspense fallback={<PinGridSkeleton count={12} />}>
-        <HomeFeedSection />
+        <HomeFeedSection searchParams={searchParams} />
       </Suspense>
     </main>
   );

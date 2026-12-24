@@ -21,6 +21,15 @@ function buildLoginRedirect(request: NextRequest): NextResponse {
   return NextResponse.redirect(loginUrl);
 }
 
+function hasSupabaseAuthCookie(request: NextRequest): boolean {
+  return request.cookies
+    .getAll()
+    .some(
+      (cookie) =>
+        cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token")
+    );
+}
+
 export async function updateSession(
   request: NextRequest
 ): Promise<NextResponse> {
@@ -28,6 +37,14 @@ export async function updateSession(
   const protectedRoute = isProtectedPath(pathname);
 
   if (!hasSupabasePublicEnv()) {
+    if (protectedRoute) {
+      return buildLoginRedirect(request);
+    }
+    return NextResponse.next({ request });
+  }
+
+  // Fast path for visitors with no Supabase auth cookie: skip remote auth round-trip
+  if (!hasSupabaseAuthCookie(request)) {
     if (protectedRoute) {
       return buildLoginRedirect(request);
     }

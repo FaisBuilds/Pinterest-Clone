@@ -5,6 +5,7 @@ import {
   FEED_PAGE_SIZE,
   feedRequestSchema,
   getMasonryColumnCount,
+  resolveFeedCategory,
   searchRequestSchema,
 } from "@/lib/validation/search";
 
@@ -76,5 +77,14 @@ describe("responsive masonry column counts (FEED-1)", () => {
     expect(getMasonryColumnCount(960)).toBe(4);
     expect(getMasonryColumnCount(1280)).toBe(5);
     expect(getMasonryColumnCount(1500)).toBe(6);
+  });
+});
+
+describe("feed category resolution", () => {
+  it("resolves known categories and defaults unknown or empty inputs to All", () => {
+    expect(resolveFeedCategory(undefined).slug).toBe("all");
+    expect(resolveFeedCategory("  INTERIOR ").slug).toBe("interior");
+    expect(resolveFeedCategory(["food", "travel"]).slug).toBe("food");
+    expect(resolveFeedCategory("unknown-topic").slug).toBe("all");
   });
 });
