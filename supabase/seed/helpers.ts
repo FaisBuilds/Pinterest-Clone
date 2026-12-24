@@ -1,0 +1,218 @@
+import crypto from "node:crypto";
+import type { PinDeclaration, PinStatus } from "@/features/pins/types";
+
+export interface MetObjectPayload {
+  objectID: number;
+  isPublicDomain?: boolean;
+  primaryImageSmall?: string;
+  title?: string;
+  artistDisplayName?: string;
+  objectDate?: string;
+  objectEndDate?: number;
+  department?: string;
+  classification?: string;
+  medium?: string;
+  objectURL?: string;
+}
+
+export interface PexelsPhotoPayload {
+  id: number;
+  url?: string;
+  photographer?: string;
+  alt?: string;
+  src?: {
+    large?: string;
+    medium?: string;
+  };
+}
+
+export interface SeedPinDraft {
+  id: string;
+  sourceKey: string;
+  title: string;
+  description: string;
+  sourceUrl: string | null;
+  declaration: PinDeclaration;
+  status: PinStatus;
+  tags: string[];
+  imageUrl?: string;
+}
+
+/**
+ * Generates a deterministic RFC 4122 UUID from a stable seed key so repeated
+ * runs of `pnpm run seed` never create duplicate records.
+ */
+export function deterministicUuid(seedKey: string): string {
+  const hash = crypto.createHash("sha256").update(seedKey).digest();
+  const bytes = Uint8Array.from(hash.subarray(0, 16));
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+
+  const hex = Buffer.from(bytes).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function normalizeSeedTags(rawTags: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  for (const raw of rawTags) {
+    const cleaned = raw
+      .toLowerCase()
+      .replace(/[^a-z0-9 -]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 40)
+      .trim();
+
+    if (!cleaned || seen.has(cleaned)) {
+      continue;
+    }
+    seen.add(cleaned);
+    result.push(cleaned);
+    if (result.length >= 5) {
+      break;
+    }
+  }
+
+  return result;
+}
+
+export function mapMetObjectToSeedDraft(
+  obj: MetObjectPayload
+): SeedPinDraft | null {
+  if (!obj.isPublicDomain || !obj.primaryImageSmall) {
+    return null;
+  }
+
+  // Only verify documented historical works made well before generative AI
+  if (typeof obj.objectEndDate === "number" && obj.objectEndDate > 2015) {
+    return null;
+  }
+
+  const rawTitle = (obj.title ?? "").trim();
+  if (!rawTitle) {
+    return null;
+  }
+
+  const title = rawTitle.slice(0, 100);
+  const artist = (obj.artistDisplayName ?? "Unknown artist").trim();
+  const date = (obj.objectDate ?? "").trim();
+  const medium = (obj.medium ?? "").trim();
+
+  const descParts = [
+    artist ? `Artist: ${artist}` : null,
+    date ? `Date: ${date}` : null,
+    medium ? `Medium: ${medium}` : null,
+    "Source: The Metropolitan Museum of Art (CC0 Public Domain).",
+  ].filter(Boolean);
+
+  const description = descParts.join(" · ").slice(0, 500);
+  const sourceKey = `met:${obj.objectID}`;
+
+  const tags = normalizeSeedTags([
+    "met-collection",
+    obj.classification ?? "",
+    obj.department ?? "",
+    "painting",
+    "art-history",
+  ]);
+
+  return {
+    id: deterministicUuid(sourceKey),
+    sourceKey,
+    title,
+    description,
+    sourceUrl:
+      obj.objectURL && /^https?:\/\//i.test(obj.objectURL)
+        ? obj.objectURL
+        : null,
+    declaration: "human_made",
+    status: "human_verified",
+    tags,
+    imageUrl: obj.primaryImageSmall,
+  };
+}
+
+export function mapPexelsPhotoToSeedDraft(
+  photo: PexelsPhotoPayload
+): SeedPinDraft | null {
+  const imageUrl = photo.src?.large ?? photo.src?.medium;
+  if (!imageUrl) {
+    return null;
+  }
+
+  const photographer = (photo.photographer ?? "Pexels contributor").trim();
+  const rawAlt = (photo.alt ?? "").trim();
+  const title = (rawAlt || `Photograph by ${photographer}`).slice(0, 100);
+  const description =
+    `Photo by ${photographer} on Pexels. Unverified stock photography reference.`.slice(
+      0,
+      500
+    );
+  const sourceKey = `pexels:${photo.id}`;
+
+  const tags = normalizeSeedTags([
+    "photography",
+    "pexels",
+    "reference",
+    ...rawAlt
+      .split(/\s+/)
+      .filter((word) => word.length >= 4)
+      .slice(0, 2),
+  ]);
+
+  return {
+    id: deterministicUuid(sourceKey),
+    sourceKey,
+    title,
+    description,
+    sourceUrl: photo.url && /^https?:\/\//i.test(photo.url) ? photo.url : null,
+    declaration: "not_sure",
+    status: "unverified",
+    tags,
+    imageUrl,
+  };
+}
+
+export function buildPngWithAiXmp(basePng: Buffer): Buffer {
+  const xmpXml = `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+    <x:xmpmeta xmlns:x="adobe:ns:meta/">
+      <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+        <rdf:Description xmlns:iptcExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/"
+          iptcExt:DigitalSourceType="http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"/>
+      </rdf:RDF>
+    </x:xmpmeta>
+    <?xpacket end="w"?>`;
+
+  const keyword = Buffer.from("XML:com.adobe.xmp\0", "latin1");
+  const flagsAndLang = Buffer.from([0, 0, 0, 0]);
+  const xmpBytes = Buffer.from(xmpXml, "utf8");
+  const data = Buffer.concat([keyword, flagsAndLang, xmpBytes]);
+  const type = Buffer.from("iTXt", "latin1");
+
+  const crcInput = Buffer.concat([type, data]);
+  let crc = 0xffffffff;
+  for (const byte of crcInput) {
+    crc ^= byte;
+    for (let i = 0; i < 8; i++) {
+      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+  }
+  crc = (crc ^ 0xffffffff) >>> 0;
+
+  const lengthBuf = Buffer.alloc(4);
+  lengthBuf.writeUInt32BE(data.length, 0);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc, 0);
+
+  const iendOffset = basePng.lastIndexOf(Buffer.from("IEND", "latin1")) - 4;
+  return Buffer.concat([
+    basePng.subarray(0, iendOffset),
+    lengthBuf,
+    type,
+    data,
+    crcBuf,
+    basePng.subarray(iendOffset),
+  ]);
+}
