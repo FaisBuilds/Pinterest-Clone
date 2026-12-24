@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   encodeFeedCursor,
   FEED_PAGE_SIZE,
+  sanitizeIlikePattern,
   type FeedCursor,
 } from "@/lib/validation/search";
 import type { FeedPageResult, FeedPinCreator, FeedPinItem } from "./types";
@@ -155,9 +156,35 @@ export async function searchPinsPage(
     throw new Error(`Failed to search pins: ${error.message}`);
   }
 
-  return hydrateFeedPins(
-    supabase,
-    (data ?? []) as unknown as RawFeedPinRow[],
-    limit
-  );
+  const ftsRows = (data ?? []) as unknown as RawFeedPinRow[];
+
+  // Fallback to safe substring ILIKE match when FTS finds zero rows on page 1
+  // (e.g., partial words, compound words, or brand/model names).
+  if (ftsRows.length === 0 && !options.cursor) {
+    const safePattern = sanitizeIlikePattern(trimmed);
+    if (safePattern.length >= 2) {
+      let fallbackQuery = supabase
+        .from("pins")
+        .select(FEED_PIN_SELECT)
+        .or(`title.ilike.%${safePattern}%,description.ilike.%${safePattern}%`)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(limit + 1);
+
+      if (options.humanOnly) {
+        fallbackQuery = fallbackQuery.eq("status", "human_verified");
+      }
+
+      const { data: fallbackData, error: fallbackError } = await fallbackQuery;
+      if (!fallbackError && fallbackData && fallbackData.length > 0) {
+        return hydrateFeedPins(
+          supabase,
+          fallbackData as unknown as RawFeedPinRow[],
+          limit
+        );
+      }
+    }
+  }
+
+  return hydrateFeedPins(supabase, ftsRows, limit);
 }

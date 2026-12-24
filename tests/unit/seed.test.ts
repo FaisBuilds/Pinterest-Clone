@@ -8,6 +8,7 @@ import {
   deterministicUuid,
   interleaveByBucket,
   mapClevelandArtworkToSeedDraft,
+  mapFlickrItemToSeedDraft,
   mapMetObjectToSeedDraft,
   mapOpenverseImageToSeedDraft,
   mapPexelsPhotoToSeedDraft,
@@ -208,6 +209,47 @@ describe("seed idempotency and mapping helpers", () => {
     expect(mapped?.status).toBe("unverified");
     expect(mapped?.tags).toContain("interior");
     expect(mapped?.description).toContain("Studio North");
+
+    // Replaces generic camera filenames with readable category title
+    const cameraNamed = mapOpenverseImageToSeedDraft(
+      {
+        id: "cam-1",
+        title: "IMG_4821.JPG",
+        thumbnail: "https://api.openverse.org/v1/images/cam-1/thumb/",
+      },
+      {
+        slug: "cat",
+        label: "Cats & Kittens",
+        extraTags: ["kitten", "pets"],
+        keywords: ["cat", "kitten", "pets"],
+      }
+    );
+    expect(cameraNamed?.title).toBe("Cats & Kittens Inspiration");
+    expect(cameraNamed?.description).toContain("kitten");
+
+    const flickrPin = mapFlickrItemToSeedDraft(
+      {
+        title: "2026-12-23_16-57-02_ILCE-7CM2_DSC18000",
+        link: "https://www.flickr.com/photos/demo/55724816867/",
+        media: {
+          m: "https://live.staticflickr.com/65535/55724816867_e6e641d25f_m.jpg",
+        },
+        author: 'nobody@flickr.com ("Anna Studio")',
+      },
+      {
+        slug: "fashion",
+        label: "Women & Fashion",
+        extraTags: ["women", "outfit", "dress"],
+        keywords: ["women", "fashion", "outfit"],
+      }
+    );
+    expect(flickrPin).not.toBeNull();
+    expect(flickrPin?.title).toBe("Women & Fashion Inspiration");
+    expect(flickrPin?.imageUrl).toBe(
+      "https://live.staticflickr.com/65535/55724816867_e6e641d25f_z.jpg"
+    );
+    expect(flickrPin?.description).toContain("Anna Studio");
+    expect(flickrPin?.description).toContain("women");
 
     expect(
       mapOpenverseImageToSeedDraft(

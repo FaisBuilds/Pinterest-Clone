@@ -63,6 +63,16 @@ export interface OpenverseImagePayload {
   thumbnail?: string | null;
 }
 
+export interface FlickrFeedItemPayload {
+  title?: string | null;
+  link?: string | null;
+  media?: {
+    m?: string | null;
+  } | null;
+  author?: string | null;
+  tags?: string | null;
+}
+
 export interface SeedPinDraft {
   id: string;
   sourceKey: string;
@@ -335,9 +345,90 @@ export function mapClevelandArtworkToSeedDraft(
   };
 }
 
+function isGenericCameraFilename(value: string): boolean {
+  return (
+    /^(?:img|dsc|dscf|dscn|pxl|mvimg|photo|image|p\d{4,}|[0-9a-f]{8,})[\s0-9_-]*$/i.test(
+      value
+    ) ||
+    /^\d{4}[-_]\d{2}[-_]\d{2}/i.test(value) ||
+    /\b(?:dsc|ilce|img)\d{3,}/i.test(value)
+  );
+}
+
+function parseFlickrAuthor(raw: string | null | undefined): string {
+  const value = (raw ?? "").trim();
+  const match = /\("([^"]+)"\)/.exec(value);
+  if (match?.[1]) {
+    return match[1].trim();
+  }
+  return value || "Flickr photographer";
+}
+
+export function mapFlickrItemToSeedDraft(
+  item: FlickrFeedItemPayload,
+  category: {
+    slug: string;
+    label: string;
+    extraTags: string[];
+    keywords: string[];
+  }
+): SeedPinDraft | null {
+  const link = (item.link ?? "").trim();
+  const mediumUrl = (item.media?.m ?? "").trim();
+  if (!link || !mediumUrl || !/^https?:\/\//i.test(mediumUrl)) {
+    return null;
+  }
+
+  // Upgrade `_m.` (240px) thumbnail to `_z.` (640px) for crisp Pinterest cards
+  const imageUrl = mediumUrl.replace(/_m(\.[a-z]+)$/i, "_z$1");
+  const cleanedTitle = (item.title ?? "")
+    .replace(/\.(jpe?g|png|webp|gif)$/i, "")
+    .replace(/[_-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const usableTitle =
+    cleanedTitle.length >= 3 && !isGenericCameraFilename(cleanedTitle)
+      ? cleanedTitle
+      : `${category.label} Inspiration`;
+
+  const title = usableTitle.slice(0, 100);
+  const author = parseFlickrAuthor(item.author);
+  const keywordSentence =
+    category.keywords.length > 0
+      ? ` Topics: ${category.keywords.join(", ")}.`
+      : "";
+  const description =
+    `Photo by ${author} via Flickr Public Feed · ${category.label}.${keywordSentence}`.slice(
+      0,
+      500
+    );
+
+  const sourceKey = `flickr:${link}`;
+  const sourceUrl = /^https?:\/\//i.test(link) ? link : null;
+  const tags = normalizeSeedTags([category.slug, ...category.extraTags]);
+
+  return {
+    id: deterministicUuid(sourceKey),
+    sourceKey,
+    title,
+    description,
+    sourceUrl,
+    declaration: "not_sure",
+    status: "unverified",
+    tags,
+    imageUrl,
+  };
+}
+
 export function mapOpenverseImageToSeedDraft(
   image: OpenverseImagePayload,
-  category: { slug: string; label: string; extraTags: string[] }
+  category: {
+    slug: string;
+    label: string;
+    extraTags: string[];
+    keywords?: string[];
+  }
 ): SeedPinDraft | null {
   const id = (image.id ?? "").trim();
   const imageUrl = (image.thumbnail ?? image.url ?? "").trim();
@@ -345,17 +436,30 @@ export function mapOpenverseImageToSeedDraft(
     return null;
   }
 
-  const rawTitle = (image.title ?? "")
+  const cleanedTitle = (image.title ?? "")
     .replace(/\.(jpe?g|png|webp|gif)$/i, "")
     .replace(/[_-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 
-  const title = (rawTitle || `${category.label} Inspiration`).slice(0, 100);
+  const usableTitle =
+    cleanedTitle.length >= 3 && !isGenericCameraFilename(cleanedTitle)
+      ? cleanedTitle
+      : `${category.label} Inspiration`;
+
+  const title = usableTitle.slice(0, 100);
   const creator = (image.creator ?? "Openverse contributor").trim();
   const license = (image.license ?? "cc").toUpperCase();
+  const keywordList = (
+    category.keywords ?? [category.slug, ...category.extraTags]
+  )
+    .map((k) => k.trim())
+    .filter(Boolean);
+  const keywordSentence =
+    keywordList.length > 0 ? ` Topics: ${keywordList.join(", ")}.` : "";
+
   const description =
-    `Photo by ${creator} (CC ${license}) via Openverse · ${category.label} inspiration.`.slice(
+    `Photo by ${creator} (CC ${license}) via Openverse · ${category.label}.${keywordSentence}`.slice(
       0,
       500
     );
@@ -367,11 +471,7 @@ export function mapOpenverseImageToSeedDraft(
       ? sourceCandidate
       : null;
 
-  const tags = normalizeSeedTags([
-    category.slug,
-    ...category.extraTags,
-    "inspiration",
-  ]);
+  const tags = normalizeSeedTags([category.slug, ...category.extraTags]);
 
   return {
     id: deterministicUuid(sourceKey),

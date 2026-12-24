@@ -373,6 +373,7 @@ test.describe("M5 Human-Only Mode and verification workflow", () => {
       if ((await creatorToggle.getAttribute("aria-checked")) !== "true") {
         await creatorToggle.click();
         await expect(creatorToggle).toHaveAttribute("aria-checked", "true");
+        await expect(creatorToggle).toBeEnabled({ timeout: 15_000 });
       }
       await page.goto("/");
       await expect(page.getByText(unverifiedApproveTitle)).toBeVisible();

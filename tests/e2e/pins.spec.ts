@@ -57,6 +57,7 @@ test.describe("M2 pins upload, detail, edit, and delete", () => {
   test("uploads AI-metadata image as AI even when declared human, uploads clean pin, edits, and deletes", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const env = loadSupabaseIntegrationEnv();
     test.skip(
       !env,

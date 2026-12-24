@@ -8,13 +8,13 @@ import {
   deterministicUuid,
   interleaveByBucket,
   mapClevelandArtworkToSeedDraft,
+  mapFlickrItemToSeedDraft,
   mapMetObjectToSeedDraft,
-  mapOpenverseImageToSeedDraft,
   mapPexelsPhotoToSeedDraft,
   mapPicsumPhotoToSeedDraft,
   type ClevelandArtworkPayload,
+  type FlickrFeedItemPayload,
   type MetObjectPayload,
-  type OpenverseImagePayload,
   type PexelsPhotoPayload,
   type PicsumPhotoPayload,
   type SeedPinDraft,
@@ -22,52 +22,306 @@ import {
 
 const MET_TARGET_COUNT = 50;
 const CLEVELAND_TARGET_COUNT = 40;
-const OPENVERSE_PER_CATEGORY_COUNT = 8;
+const LIFESTYLE_PER_CATEGORY_COUNT = 16;
 const PEXELS_TARGET_COUNT = 40;
 const PICSUM_TARGET_COUNT = 40;
 const AI_TARGET_COUNT = 10;
 
-const OPENVERSE_CATEGORIES: ReadonlyArray<{
+const LIFESTYLE_CATEGORIES: ReadonlyArray<{
   slug: string;
   label: string;
-  query: string;
+  flickrTags: string;
   extraTags: string[];
+  keywords: string[];
 }> = [
   {
+    slug: "cat",
+    label: "Cats & Kittens",
+    flickrTags: "cat,kitten",
+    extraTags: ["kitten", "pets", "cute", "animal"],
+    keywords: ["cat", "cats", "kitten", "kittens", "pets", "cute", "feline"],
+  },
+  {
+    slug: "dog",
+    label: "Dogs & Puppies",
+    flickrTags: "dog,puppy",
+    extraTags: ["puppy", "pets", "cute", "animal"],
+    keywords: ["dog", "dogs", "puppy", "puppies", "pets", "cute", "canine"],
+  },
+  {
+    slug: "fashion",
+    label: "Women & Fashion",
+    flickrTags: "fashion,women,outfit,dress",
+    extraTags: ["women", "outfit", "dress", "streetwear"],
+    keywords: [
+      "women",
+      "woman",
+      "fashion",
+      "outfit",
+      "dress",
+      "streetwear",
+      "style",
+    ],
+  },
+  {
+    slug: "bag",
+    label: "Bags & Accessories",
+    flickrTags: "handbag,bag,tote,purse",
+    extraTags: ["handbag", "tote", "accessories", "leather"],
+    keywords: [
+      "bag",
+      "bags",
+      "handbag",
+      "tote",
+      "purse",
+      "accessories",
+      "leather",
+      "fashion",
+    ],
+  },
+  {
+    slug: "jewelry",
+    label: "Jewelry & Shoes",
+    flickrTags: "jewelry,sneakers,shoes",
+    extraTags: ["shoes", "sneakers", "accessories", "fashion"],
+    keywords: [
+      "jewelry",
+      "rings",
+      "necklace",
+      "shoes",
+      "sneakers",
+      "accessories",
+      "fashion",
+    ],
+  },
+  {
+    slug: "portrait",
+    label: "Portraits & Beauty",
+    flickrTags: "portrait,woman,beauty",
+    extraTags: ["women", "beauty", "photography", "aesthetic"],
+    keywords: [
+      "portrait",
+      "portraits",
+      "women",
+      "woman",
+      "beauty",
+      "hair",
+      "aesthetic",
+      "photography",
+    ],
+  },
+  {
+    slug: "gym",
+    label: "Gym & Fitness",
+    flickrTags: "gym,fitness,workout",
+    extraTags: ["fitness", "workout", "training", "health"],
+    keywords: [
+      "gym",
+      "fitness",
+      "workout",
+      "training",
+      "exercise",
+      "health",
+      "sport",
+    ],
+  },
+  {
+    slug: "tech",
+    label: "Tech & Gadgets",
+    flickrTags: "laptop,gadgets,camera,headphones,tech",
+    extraTags: ["gadgets", "minimalist", "laptop", "camera"],
+    keywords: [
+      "tech",
+      "technology",
+      "gadgets",
+      "laptop",
+      "phone",
+      "headphones",
+      "camera",
+      "minimalist",
+    ],
+  },
+  {
+    slug: "workspace",
+    label: "Desk Setup & Workspace",
+    flickrTags: "desk,workspace,homeoffice",
+    extraTags: ["desk", "setup", "office", "minimalist"],
+    keywords: [
+      "workspace",
+      "desk",
+      "setup",
+      "home office",
+      "minimalist",
+      "productivity",
+      "tech",
+    ],
+  },
+  {
     slug: "interior",
-    label: "Interior Design",
-    query: "minimalist interior living room",
-    extraTags: ["home-decor", "design", "room"],
+    label: "Interior & Cozy Rooms",
+    flickrTags: "interior,livingroom,bedroom,homedecor",
+    extraTags: ["room", "living-room", "bedroom", "home-decor"],
+    keywords: [
+      "interior",
+      "room",
+      "living room",
+      "bedroom",
+      "home decor",
+      "cozy",
+      "minimalist",
+    ],
   },
   {
     slug: "architecture",
     label: "Architecture",
-    query: "modern architecture facade",
-    extraTags: ["building", "design", "urban"],
+    flickrTags: "architecture,modern,building",
+    extraTags: ["modern", "building", "house", "design"],
+    keywords: [
+      "architecture",
+      "modern",
+      "building",
+      "house",
+      "facade",
+      "exterior",
+      "design",
+    ],
   },
   {
     slug: "food",
-    label: "Food & Coffee",
-    query: "latte coffee pastry food photography",
-    extraTags: ["coffee", "recipe", "cafe"],
+    label: "Food & Recipes",
+    flickrTags: "food,dessert,cake,brunch,pasta",
+    extraTags: ["recipe", "dessert", "breakfast", "cake"],
+    keywords: [
+      "food",
+      "recipe",
+      "recipes",
+      "brunch",
+      "breakfast",
+      "pasta",
+      "dessert",
+      "cake",
+    ],
   },
   {
-    slug: "nature",
-    label: "Nature & Plants",
-    query: "indoor plants botanical greenery",
-    extraTags: ["plants", "botanical", "garden"],
+    slug: "coffee",
+    label: "Coffee & Cafes",
+    flickrTags: "coffee,latte,espresso,cafe",
+    extraTags: ["latte", "cafe", "food", "aesthetic"],
+    keywords: [
+      "coffee",
+      "latte",
+      "espresso",
+      "cafe",
+      "pastry",
+      "drinks",
+      "food",
+    ],
   },
   {
-    slug: "fashion",
-    label: "Fashion",
-    query: "street style fashion outfit",
-    extraTags: ["style", "outfit", "streetwear"],
+    slug: "plants",
+    label: "Plants & Flowers",
+    flickrTags: "houseplants,flowers,botanical,monstera",
+    extraTags: ["flowers", "botanical", "nature", "garden"],
+    keywords: [
+      "plants",
+      "plant",
+      "flowers",
+      "flower",
+      "bouquet",
+      "botanical",
+      "nature",
+      "garden",
+    ],
   },
   {
     slug: "travel",
-    label: "Travel",
-    query: "scenic coastal mountain travel",
-    extraTags: ["landscape", "wanderlust", "photography"],
+    label: "Travel & Beaches",
+    flickrTags: "beach,travel,mountain,ocean",
+    extraTags: ["beach", "mountain", "ocean", "wanderlust"],
+    keywords: [
+      "travel",
+      "beach",
+      "ocean",
+      "mountain",
+      "vacation",
+      "landscape",
+      "wanderlust",
+    ],
+  },
+  {
+    slug: "car",
+    label: "Cars & Bikes",
+    flickrTags: "sportscar,motorcycle,supercar,car",
+    extraTags: ["cars", "motorcycle", "bike", "automotive"],
+    keywords: [
+      "car",
+      "cars",
+      "sports car",
+      "bike",
+      "motorcycle",
+      "automotive",
+      "vehicle",
+    ],
+  },
+  {
+    slug: "books",
+    label: "Books & Cozy Aesthetic",
+    flickrTags: "books,reading,library,bookshop",
+    extraTags: ["reading", "cozy", "aesthetic", "library"],
+    keywords: [
+      "books",
+      "book",
+      "reading",
+      "library",
+      "cozy",
+      "aesthetic",
+      "study",
+    ],
+  },
+  {
+    slug: "streetwear",
+    label: "Streetwear & Style",
+    flickrTags: "streetwear,streetstyle,jacket,fashion",
+    extraTags: ["fashion", "outfit", "jacket", "sneakers"],
+    keywords: [
+      "streetwear",
+      "fashion",
+      "outfit",
+      "jacket",
+      "sneakers",
+      "urban",
+      "style",
+    ],
+  },
+  {
+    slug: "illustration",
+    label: "Illustration & Design",
+    flickrTags: "illustration,graphicdesign,poster,typography",
+    extraTags: ["design", "poster", "art", "typography"],
+    keywords: [
+      "illustration",
+      "graphic design",
+      "poster",
+      "typography",
+      "art",
+      "creative",
+    ],
+  },
+  {
+    slug: "city",
+    label: "Sunset & Night Cities",
+    flickrTags: "skyline,sunset,neon,nightstreet",
+    extraTags: ["sunset", "neon", "night", "urban"],
+    keywords: [
+      "city",
+      "skyline",
+      "sunset",
+      "neon",
+      "night",
+      "street",
+      "urban",
+      "photography",
+    ],
   },
 ];
 
@@ -390,8 +644,8 @@ async function fetchAndCompressImage(
       limitInputPixels: 50_000_000,
     })
       .rotate()
-      .resize({ width: 900, withoutEnlargement: true })
-      .webp({ quality: 80 })
+      .resize({ width: 600, withoutEnlargement: true })
+      .webp({ quality: 75 })
       .toBuffer({ resolveWithObject: true });
 
     if (info.width <= 0 || info.height <= 0) {
@@ -597,44 +851,83 @@ async function fetchClevelandDrafts(
   return drafts;
 }
 
-async function fetchOpenverseLifestyleDrafts(
-  perCategory: number
-): Promise<SeedPinDraft[][]> {
-  const buckets: SeedPinDraft[][] = [];
-  const seenIds = new Set<string>();
+async function runWithConcurrency<T, R>(
+  items: ReadonlyArray<T>,
+  concurrency: number,
+  worker: (item: T) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
 
-  for (const category of OPENVERSE_CATEGORIES) {
-    const bucket: SeedPinDraft[] = [];
-    try {
-      const url = `https://api.openverse.org/v1/images/?q=${encodeURIComponent(category.query)}&page_size=${perCategory * 2}&license_type=commercial`;
-      const res = await fetch(url, {
-        signal: AbortSignal.timeout(15_000),
-        headers: { "User-Agent": "PinboardStudentProjectSeed/1.0" },
-      });
-      if (!res.ok) {
-        console.warn(
-          `Openverse API returned HTTP ${res.status} for "${category.slug}"; continuing.`
-        );
-        buckets.push(bucket);
-        continue;
+  async function runWorker(): Promise<void> {
+    while (true) {
+      const current = nextIndex;
+      nextIndex += 1;
+      if (current >= items.length) {
+        return;
       }
-      const body = (await res.json()) as {
-        results?: OpenverseImagePayload[];
-      };
-      for (const item of body.results ?? []) {
-        const mapped = mapOpenverseImageToSeedDraft(item, category);
-        if (mapped && !seenIds.has(mapped.id) && bucket.length < perCategory) {
-          seenIds.add(mapped.id);
-          bucket.push(mapped);
-        }
+      const item = items[current];
+      if (item !== undefined) {
+        results[current] = await worker(item);
       }
-    } catch (err) {
-      console.warn(`Failed to fetch Openverse "${category.slug}":`, err);
     }
-    buckets.push(bucket);
   }
 
-  return buckets;
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runWorker()));
+  return results;
+}
+
+async function fetchFlickrLifestyleDrafts(
+  perCategory: number
+): Promise<SeedPinDraft[][]> {
+  const seenIds = new Set<string>();
+
+  const rawResults = await runWithConcurrency(
+    LIFESTYLE_CATEGORIES,
+    4,
+    async (category) => {
+      const bucket: SeedPinDraft[] = [];
+      try {
+        const url = `https://www.flickr.com/services/feeds/photos_public.gne?format=json&nojsoncallback=1&tagmode=any&tags=${encodeURIComponent(category.flickrTags)}`;
+        const res = await fetch(url, {
+          signal: AbortSignal.timeout(15_000),
+          headers: { "User-Agent": "PinboardStudentProjectSeed/1.0" },
+        });
+        if (!res.ok) {
+          console.warn(
+            `Flickr feed returned HTTP ${res.status} for "${category.slug}"; continuing.`
+          );
+          return bucket;
+        }
+        const rawText = await res.text();
+        // Flickr public JSON occasionally contains invalid `\'` escapes
+        const body = JSON.parse(rawText.replace(/\\'/g, "'")) as {
+          items?: FlickrFeedItemPayload[];
+        };
+        for (const item of body.items ?? []) {
+          const mapped = mapFlickrItemToSeedDraft(item, category);
+          if (mapped && bucket.length < perCategory) {
+            bucket.push(mapped);
+          }
+        }
+      } catch (err) {
+        console.warn(`Failed to fetch Flickr "${category.slug}":`, err);
+      }
+      return bucket;
+    }
+  );
+
+  // Deduplicate across categories cleanly
+  return rawResults.map((bucket) =>
+    bucket.filter((draft) => {
+      if (seenIds.has(draft.id)) {
+        return false;
+      }
+      seenIds.add(draft.id);
+      return true;
+    })
+  );
 }
 
 async function upsertPinWithImage(
@@ -794,29 +1087,34 @@ async function main(): Promise<void> {
     `Cleveland Museum of Art pins: ${clevelandInserted} inserted, ${clevelandSkipped} already existed (fetched ${clevelandDrafts.length}).`
   );
 
-  // 3b. Seed ~48 Openverse lifestyle pins across 6 Pinterest categories (keyless)
+  // 3b. Seed ~300 Flickr public lifestyle pins across 20 Pinterest categories (keyless, concurrent)
   console.log(
-    `Checking Openverse lifestyle seed (${OPENVERSE_CATEGORIES.length * OPENVERSE_PER_CATEGORY_COUNT} unverified pins across ${OPENVERSE_CATEGORIES.length} categories)...`
+    `Checking Flickr lifestyle seed (${LIFESTYLE_CATEGORIES.length * LIFESTYLE_PER_CATEGORY_COUNT} unverified pins across ${LIFESTYLE_CATEGORIES.length} categories)...`
   );
-  const openverseBuckets = await fetchOpenverseLifestyleDrafts(
-    OPENVERSE_PER_CATEGORY_COUNT
+  const lifestyleBuckets = await fetchFlickrLifestyleDrafts(
+    LIFESTYLE_PER_CATEGORY_COUNT
   );
-  const openverseDrafts = interleaveByBucket(openverseBuckets);
-  let openverseInserted = 0;
-  let openverseSkipped = 0;
-  for (const draft of openverseDrafts) {
-    const outcome = await upsertPinWithImage(
-      admin,
-      memberUserId,
-      draft,
-      () => fetchAndCompressImage(draft.imageUrl ?? ""),
-      existingPinIds
-    );
-    if (outcome === "inserted") openverseInserted++;
-    if (outcome === "skipped") openverseSkipped++;
-  }
+  const openverseDrafts = interleaveByBucket(lifestyleBuckets);
+  const lifestyleOutcomes = await runWithConcurrency(
+    openverseDrafts,
+    6,
+    (draft) =>
+      upsertPinWithImage(
+        admin,
+        memberUserId,
+        draft,
+        () => fetchAndCompressImage(draft.imageUrl ?? ""),
+        existingPinIds
+      )
+  );
+  const lifestyleInserted = lifestyleOutcomes.filter(
+    (o) => o === "inserted"
+  ).length;
+  const lifestyleSkipped = lifestyleOutcomes.filter(
+    (o) => o === "skipped"
+  ).length;
   console.log(
-    `Openverse lifestyle pins: ${openverseInserted} inserted, ${openverseSkipped} already existed (fetched ${openverseDrafts.length}).`
+    `Flickr lifestyle pins: ${lifestyleInserted} inserted, ${lifestyleSkipped} already existed (fetched ${openverseDrafts.length}).`
   );
 
   // 4. Seed ~40 modern photography pins (unverified): Pexels if API key set, otherwise keyless Picsum (Unsplash)
@@ -1023,26 +1321,62 @@ async function main(): Promise<void> {
     );
   }
 
-  // 7. Interleave seeded pin timestamps in round-robin order across all categories
-  // so page 1 of the default feed shows a vibrant mix (while keeping dates in the
-  // past so any real user upload always appears at the very top).
+  // 7. Interleave seeded pin timestamps with lifestyle-first weighting (~80% vibrant
+  // real-world Pinterest categories + ~20% verified museum art on early pages,
+  // with untitled Picsum photos and synthetic demo cards placed further down).
+  // All timestamps stay before 2026-12-20 so real user uploads always appear first.
   const aiPinIds = AI_SAMPLE_SPECS.slice(0, AI_TARGET_COUNT).map((spec) =>
     deterministicUuid(spec.key)
   );
-  const interleavedSeedIds = interleaveByBucket([
-    openverseDrafts.map((d) => d.id),
-    photoDraftIds,
+  const lifestyleIds = openverseDrafts
+    .map((d) => d.id)
+    .filter((id) => existingPinIds.has(id));
+  const museumIds = interleaveByBucket([
     metDrafts.map((d) => d.id),
     clevelandDrafts.map((d) => d.id),
+  ]).filter((id) => existingPinIds.has(id));
+
+  // Split lifestyle pins into 4 parallel streams against 1 museum stream (~80/20 ratio)
+  const lifestyleStreams: [string[], string[], string[], string[]] = [
+    [],
+    [],
+    [],
+    [],
+  ];
+  lifestyleIds.forEach((id, idx) => {
+    const stream = lifestyleStreams[idx % 4];
+    if (stream) {
+      stream.push(id);
+    }
+  });
+
+  const primaryFeedIds = interleaveByBucket([
+    lifestyleStreams[0],
+    lifestyleStreams[1],
+    lifestyleStreams[2],
+    lifestyleStreams[3],
+    museumIds,
+  ]);
+  const secondaryFeedIds = interleaveByBucket([
+    photoDraftIds,
     aiPinIds,
     demoPinIds,
   ]).filter((id) => existingPinIds.has(id));
 
+  const seenOrdered = new Set<string>();
+  const orderedSeedIds: string[] = [];
+  for (const id of [...primaryFeedIds, ...secondaryFeedIds]) {
+    if (!seenOrdered.has(id)) {
+      seenOrdered.add(id);
+      orderedSeedIds.push(id);
+    }
+  }
+
   const baseTimestampMs = Date.parse("2026-12-20T12:00:00.000Z");
-  const stepMs = 15 * 60 * 1000;
-  const batchSize = 20;
-  for (let i = 0; i < interleavedSeedIds.length; i += batchSize) {
-    const slice = interleavedSeedIds.slice(i, i + batchSize);
+  const stepMs = 10 * 60 * 1000;
+  const batchSize = 25;
+  for (let i = 0; i < orderedSeedIds.length; i += batchSize) {
+    const slice = orderedSeedIds.slice(i, i + batchSize);
     await Promise.all(
       slice.map((pinId, offset) => {
         const ts = new Date(
@@ -1053,7 +1387,7 @@ async function main(): Promise<void> {
     );
   }
   console.log(
-    `Interleaved feed timestamps across ${interleavedSeedIds.length} seeded pins.`
+    `Interleaved feed timestamps across ${orderedSeedIds.length} seeded pins.`
   );
 
   console.log("Seed complete (idempotent).");

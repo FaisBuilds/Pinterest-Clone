@@ -6,6 +6,7 @@ import {
   feedRequestSchema,
   getMasonryColumnCount,
   resolveFeedCategory,
+  sanitizeIlikePattern,
   searchRequestSchema,
 } from "@/lib/validation/search";
 
@@ -80,11 +81,18 @@ describe("responsive masonry column counts (FEED-1)", () => {
   });
 });
 
-describe("feed category resolution", () => {
+describe("feed category resolution and search sanitization", () => {
   it("resolves known categories and defaults unknown or empty inputs to All", () => {
     expect(resolveFeedCategory(undefined).slug).toBe("all");
     expect(resolveFeedCategory("  INTERIOR ").slug).toBe("interior");
     expect(resolveFeedCategory(["food", "travel"]).slug).toBe("food");
+    expect(resolveFeedCategory("pets").slug).toBe("pets");
     expect(resolveFeedCategory("unknown-topic").slug).toBe("all");
+  });
+
+  it("sanitizes PostgREST filter delimiters and wildcards for ilike fallback", () => {
+    expect(sanitizeIlikePattern("  leather bag ")).toBe("leather bag");
+    expect(sanitizeIlikePattern("cat%),id.neq.0")).toBe("cat id.neq.0");
+    expect(sanitizeIlikePattern("___%%%")).toBe("");
   });
 });

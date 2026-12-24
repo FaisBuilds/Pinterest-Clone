@@ -73,18 +73,66 @@ const DEFAULT_FEED_CATEGORY: FeedCategory = {
 
 export const FEED_CATEGORIES: readonly FeedCategory[] = [
   DEFAULT_FEED_CATEGORY,
-  { slug: "interior", label: "Interior", query: "interior" },
+  { slug: "interior", label: "Interior", query: "interior OR room" },
+  { slug: "fashion", label: "Fashion", query: "fashion OR women OR outfit" },
+  {
+    slug: "bags",
+    label: "Bags & Style",
+    query: "bag OR handbag OR jewelry OR shoes",
+  },
+  { slug: "pets", label: "Cats & Pets", query: "cat OR kitten OR dog OR pets" },
+  { slug: "food", label: "Food & Coffee", query: "food OR coffee OR dessert" },
   { slug: "architecture", label: "Architecture", query: "architecture" },
-  { slug: "food", label: "Food & Coffee", query: "food" },
-  { slug: "photography", label: "Photography", query: "photography" },
-  { slug: "nature", label: "Nature & Plants", query: "nature" },
-  { slug: "fashion", label: "Fashion", query: "fashion" },
-  { slug: "travel", label: "Travel", query: "travel" },
-  { slug: "art", label: "Art & Painting", query: "painting" },
-  { slug: "ceramics", label: "Ceramics", query: "ceramic" },
-  { slug: "prints", label: "Prints", query: "print" },
+  {
+    slug: "nature",
+    label: "Plants & Flowers",
+    query: "plants OR flowers OR botanical",
+  },
+  { slug: "travel", label: "Travel", query: "travel OR beach OR mountain" },
+  { slug: "workspace", label: "Workspace", query: "workspace OR desk" },
+  { slug: "tech", label: "Tech", query: "tech OR gadgets" },
+  { slug: "gym", label: "Gym & Fitness", query: "gym OR fitness OR workout" },
+  { slug: "portraits", label: "Portraits", query: "portrait OR beauty" },
+  { slug: "cars", label: "Cars & Bikes", query: "car OR motorcycle OR bike" },
+  { slug: "books", label: "Books & Cozy", query: "books OR cozy OR reading" },
+  {
+    slug: "art",
+    label: "Art & Design",
+    query: "painting OR illustration OR ceramic",
+  },
   { slug: "ai-art", label: "AI Art", query: "ai-art" },
 ] as const;
+
+export const POPULAR_SEARCH_TERMS: readonly string[] = [
+  "cat",
+  "women",
+  "bag",
+  "interior",
+  "coffee",
+  "fashion",
+  "plants",
+  "travel",
+  "workspace",
+  "tech",
+  "gym",
+  "portrait",
+  "car",
+  "books",
+  "architecture",
+  "art",
+] as const;
+
+/**
+ * Sanitizes a raw user search term for safe inclusion inside a PostgREST
+ * `ilike` fallback filter (strips PostgREST operator delimiters and wildcards).
+ */
+export function sanitizeIlikePattern(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[%_\\,()*"']/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export function resolveFeedCategory(
   raw: string | string[] | undefined

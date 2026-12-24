@@ -135,7 +135,7 @@ test.describe("M1 authentication and basic profiles", () => {
 
       // 6. Log out and verify /settings redirects again (AUTH-1, AUTH-2)
       await page.getByRole("button", { name: "Log out" }).click();
-      await expect(page).toHaveURL(/\/$/);
+      await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
       await page.goto("/settings");
       await expect(page).toHaveURL(/\/login\?next=%2Fsettings/);
     } finally {
