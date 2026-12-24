@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "test:integration": "REQUIRE_SUPABASE_INTEGRATION=true vitest run tests/integration",
     "test:e2e": "playwright test",
-    "seed": "tsx supabase/seed/seed.ts"
+    "seed": "tsx supabase/seed/seed.ts",
+    "seed:curate": "tsx supabase/seed/curate.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

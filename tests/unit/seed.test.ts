@@ -13,6 +13,8 @@ import {
   mapOpenverseImageToSeedDraft,
   mapPexelsPhotoToSeedDraft,
   mapPicsumPhotoToSeedDraft,
+  mapPixabayHitToSeedDraft,
+  mapUnsplashPhotoToSeedDraft,
   normalizeSeedTags,
 } from "../../supabase/seed/helpers";
 
@@ -250,6 +252,37 @@ describe("seed idempotency and mapping helpers", () => {
     );
     expect(flickrPin?.description).toContain("Anna Studio");
     expect(flickrPin?.description).toContain("women");
+
+    const unsplashPin = mapUnsplashPhotoToSeedDraft(
+      {
+        id: "abc123",
+        alt_description: "warm minimalist living room with oak coffee table",
+        urls: { regular: "https://images.unsplash.com/photo-abc123?w=800" },
+        links: { html: "https://unsplash.com/photos/abc123" },
+        user: { name: "Elena Vance" },
+      },
+      "quiet luxury interior"
+    );
+    expect(unsplashPin).not.toBeNull();
+    expect(unsplashPin?.id).toBe(deterministicUuid("unsplash:abc123"));
+    expect(unsplashPin?.title).toBe(
+      "Warm minimalist living room with oak coffee table"
+    );
+    expect(unsplashPin?.tags).toContain("interior");
+
+    const pixabayPin = mapPixabayHitToSeedDraft(
+      {
+        id: 774411,
+        tags: "matcha, latte, aesthetic cafe",
+        user: "barista_art",
+        largeImageURL: "https://pixabay.com/get/g774411.jpg",
+        pageURL: "https://pixabay.com/photos/matcha-774411/",
+      },
+      "iced matcha latte"
+    );
+    expect(pixabayPin).not.toBeNull();
+    expect(pixabayPin?.id).toBe(deterministicUuid("pixabay:774411"));
+    expect(pixabayPin?.tags).toContain("matcha");
 
     expect(
       mapOpenverseImageToSeedDraft(

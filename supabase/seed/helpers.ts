@@ -73,6 +73,35 @@ export interface FlickrFeedItemPayload {
   tags?: string | null;
 }
 
+export interface UnsplashPhotoPayload {
+  id: string;
+  alt_description?: string | null;
+  description?: string | null;
+  width?: number;
+  height?: number;
+  urls?: {
+    regular?: string | null;
+    small?: string | null;
+  } | null;
+  links?: {
+    html?: string | null;
+  } | null;
+  user?: {
+    name?: string | null;
+  } | null;
+}
+
+export interface PixabayHitPayload {
+  id: number;
+  pageURL?: string | null;
+  tags?: string | null;
+  user?: string | null;
+  webformatURL?: string | null;
+  largeImageURL?: string | null;
+  imageWidth?: number;
+  imageHeight?: number;
+}
+
 export interface SeedPinDraft {
   id: string;
   sourceKey: string;
@@ -407,6 +436,105 @@ export function mapFlickrItemToSeedDraft(
   const sourceKey = `flickr:${link}`;
   const sourceUrl = /^https?:\/\//i.test(link) ? link : null;
   const tags = normalizeSeedTags([category.slug, ...category.extraTags]);
+
+  return {
+    id: deterministicUuid(sourceKey),
+    sourceKey,
+    title,
+    description,
+    sourceUrl,
+    declaration: "not_sure",
+    status: "unverified",
+    tags,
+    imageUrl,
+  };
+}
+
+export function mapUnsplashPhotoToSeedDraft(
+  photo: UnsplashPhotoPayload,
+  topic: string
+): SeedPinDraft | null {
+  const id = (photo.id ?? "").trim();
+  const imageUrl = (photo.urls?.regular ?? photo.urls?.small ?? "").trim();
+  if (!id || !imageUrl || !/^https?:\/\//i.test(imageUrl)) {
+    return null;
+  }
+
+  const cleanTopic = topic.trim();
+  const rawTitle = (photo.alt_description ?? photo.description ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const capitalizedTitle = rawTitle
+    ? rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)
+    : `${cleanTopic || "Curated"} Aesthetic`;
+
+  const title = capitalizedTitle.slice(0, 100);
+  const photographer = (photo.user?.name ?? "Unsplash creator").trim();
+  const description =
+    `Curated photo by ${photographer} on Unsplash · Topic: ${cleanTopic || "editorial"}.`.slice(
+      0,
+      500
+    );
+  const sourceKey = `unsplash:${id}`;
+  const sourceUrl =
+    photo.links?.html && /^https?:\/\//i.test(photo.links.html)
+      ? photo.links.html
+      : null;
+
+  const topicWords = cleanTopic.split(/[\s,]+/).filter((w) => w.length >= 3);
+  const tags = normalizeSeedTags([
+    ...topicWords,
+    "unsplash",
+    "editorial",
+    "aesthetic",
+  ]);
+
+  return {
+    id: deterministicUuid(sourceKey),
+    sourceKey,
+    title,
+    description,
+    sourceUrl,
+    declaration: "not_sure",
+    status: "unverified",
+    tags,
+    imageUrl,
+  };
+}
+
+export function mapPixabayHitToSeedDraft(
+  hit: PixabayHitPayload,
+  topic: string
+): SeedPinDraft | null {
+  const imageUrl = (hit.largeImageURL ?? hit.webformatURL ?? "").trim();
+  if (!hit.id || !imageUrl || !/^https?:\/\//i.test(imageUrl)) {
+    return null;
+  }
+
+  const cleanTopic = topic.trim();
+  const rawTags = (hit.tags ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const leadTag = rawTags.slice(0, 3).join(" · ");
+  const title = (
+    leadTag
+      ? leadTag.charAt(0).toUpperCase() + leadTag.slice(1)
+      : `${cleanTopic || "Curated"} Inspiration`
+  ).slice(0, 100);
+
+  const creator = (hit.user ?? "Pixabay contributor").trim();
+  const description =
+    `Editor-curated photo by ${creator} on Pixabay · Topic: ${cleanTopic || "lifestyle"}. Tags: ${rawTags.join(", ")}.`.slice(
+      0,
+      500
+    );
+  const sourceKey = `pixabay:${hit.id}`;
+  const sourceUrl =
+    hit.pageURL && /^https?:\/\//i.test(hit.pageURL) ? hit.pageURL : null;
+
+  const topicWords = cleanTopic.split(/[\s,]+/).filter((w) => w.length >= 3);
+  const tags = normalizeSeedTags([...topicWords, ...rawTags, "pixabay"]);
 
   return {
     id: deterministicUuid(sourceKey),

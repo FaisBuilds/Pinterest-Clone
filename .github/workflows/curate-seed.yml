@@ -1,0 +1,66 @@
+name: Curate & Seed High-Taste Pins
+
+on:
+  workflow_dispatch:
+    inputs:
+      topics:
+        description: "Comma-separated aesthetic topics to curate (e.g. quiet luxury interior, street fashion, matcha latte)"
+        required: false
+        default: "quiet luxury interior, editorial street fashion, iced matcha coffee cafe, minimalist desk workspace, cute cat portrait, leather handbag aesthetic"
+        type: string
+      per_topic:
+        description: "Max curated vertical photos per topic (1-20)"
+        required: false
+        default: "8"
+        type: string
+      max_total_pins:
+        description: "Storage safety cap for total pins in Supabase (Free plan easily holds 1,000-3,000)"
+        required: false
+        default: "1500"
+        type: string
+  schedule:
+    # Weekly Sunday 03:00 UTC automatic fresh batch (skips cleanly if keys are not configured)
+    - cron: "0 3 * * 0"
+
+jobs:
+  curate-seed:
+    name: Curate high-taste photography into Supabase
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run standalone Taste-Curator seeder
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+          CURATE_TOPICS: ${{ github.event.inputs.topics || 'quiet luxury interior, editorial street fashion, iced matcha coffee cafe, minimalist desk workspace, cute cat portrait, leather handbag aesthetic' }}
+          CURATE_PER_TOPIC: ${{ github.event.inputs.per_topic || '8' }}
+          MAX_TOTAL_PINS: ${{ github.event.inputs.max_total_pins || '1500' }}
+        run: |
+          if [ -z "$NEXT_PUBLIC_SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Supabase secrets not configured in GitHub Actions; skipping."
+            exit 0
+          fi
+          if [ -z "$UNSPLASH_ACCESS_KEY" ] && [ -z "$PIXABAY_API_KEY" ]; then
+            echo "Add UNSPLASH_ACCESS_KEY or PIXABAY_API_KEY to GitHub Repository Secrets to run Taste-Curator."
+            exit 0
+          fi
+          pnpm run seed:curate

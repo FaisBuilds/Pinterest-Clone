@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { PinterestLanding } from "@/components/pinterest-landing";
+import { getCurrentUser } from "@/features/auth/data";
 import { CategoryBar } from "@/features/search/components/category-bar";
 import { InfinitePinFeed } from "@/features/search/components/infinite-pin-feed";
 import { PinGridSkeleton } from "@/features/search/components/pin-grid-skeleton";
@@ -16,9 +18,10 @@ async function HomeFeedSection({
 }: {
   searchParams: Promise<{ category?: string | string[] }>;
 }) {
-  const [resolvedParams, humanOnly] = await Promise.all([
+  const [resolvedParams, humanOnly, currentUser] = await Promise.all([
     searchParams,
     getHumanOnlyMode(),
+    getCurrentUser(),
   ]);
   const category = resolveFeedCategory(resolvedParams.category);
   const isFilteredCategory = category.slug !== "all";
@@ -27,7 +30,7 @@ async function HomeFeedSection({
     ? await searchPinsPage({ query: category.query, humanOnly })
     : await getFeedPage({ humanOnly });
 
-  return (
+  const feedBlock = (
     <div className="space-y-4">
       <CategoryBar activeSlug={category.slug} />
 
@@ -64,14 +67,37 @@ async function HomeFeedSection({
       />
     </div>
   );
+
+  // Show the 2026 Pinterest-style landing page for logged-out visitors browsing default `/`
+  const showLandingPage = !currentUser && !isFilteredCategory && !humanOnly;
+
+  if (showLandingPage) {
+    return (
+      <PinterestLanding
+        showcasePins={initialPage.items}
+        exploreSection={feedBlock}
+      />
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[1680px] px-3 pt-1 pb-10 sm:px-5">
+      <h1 className="sr-only">Pinboard</h1>
+      {feedBlock}
+    </div>
+  );
 }
 
 export default function Home({ searchParams }: HomePageProps) {
   return (
-    <main className="mx-auto w-full max-w-[1680px] flex-1 px-3 pt-1 pb-10 sm:px-5">
-      <h1 className="sr-only">Pinboard</h1>
-
-      <Suspense fallback={<PinGridSkeleton count={12} />}>
+    <main className="w-full flex-1">
+      <Suspense
+        fallback={
+          <div className="mx-auto w-full max-w-[1680px] px-3 pt-2 pb-10 sm:px-5">
+            <PinGridSkeleton count={12} />
+          </div>
+        }
+      >
         <HomeFeedSection searchParams={searchParams} />
       </Suspense>
     </main>
