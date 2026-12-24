@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -1004,15 +1005,17 @@ async function main(): Promise<void> {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  // 1. Ensure demo admin and demo member accounts
+  // 1. Ensure seed curator and admin accounts (never hardcode real passwords in source)
   const adminEmail =
-    loadOptionalEnvVar("SEED_ADMIN_EMAIL") ?? "admin@pinboard.demo";
+    loadOptionalEnvVar("SEED_ADMIN_EMAIL") ?? "admin@seed.local.invalid";
   const adminPassword =
-    loadOptionalEnvVar("SEED_ADMIN_PASSWORD") ?? "PinboardAdmin!2026";
+    loadOptionalEnvVar("SEED_ADMIN_PASSWORD") ??
+    `Seed-${crypto.randomBytes(18).toString("base64url")}!9`;
   const memberEmail =
-    loadOptionalEnvVar("SEED_MEMBER_EMAIL") ?? "maya@pinboard.demo";
+    loadOptionalEnvVar("SEED_MEMBER_EMAIL") ?? "curator@seed.local.invalid";
   const memberPassword =
-    loadOptionalEnvVar("SEED_MEMBER_PASSWORD") ?? "PinboardMaya!2026";
+    loadOptionalEnvVar("SEED_MEMBER_PASSWORD") ??
+    `Locked-${crypto.randomBytes(24).toString("base64url")}!0`;
 
   const [adminUserId, memberUserId] = await Promise.all([
     ensureSeedUser(admin, {
