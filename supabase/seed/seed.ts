@@ -6,15 +6,21 @@ import { loadSupabaseIntegrationEnv } from "../../tests/integration/env";
 import {
   buildPngWithAiXmp,
   deterministicUuid,
+  mapClevelandArtworkToSeedDraft,
   mapMetObjectToSeedDraft,
   mapPexelsPhotoToSeedDraft,
+  mapPicsumPhotoToSeedDraft,
+  type ClevelandArtworkPayload,
   type MetObjectPayload,
   type PexelsPhotoPayload,
+  type PicsumPhotoPayload,
   type SeedPinDraft,
 } from "./helpers";
 
 const MET_TARGET_COUNT = 50;
+const CLEVELAND_TARGET_COUNT = 40;
 const PEXELS_TARGET_COUNT = 40;
+const PICSUM_TARGET_COUNT = 40;
 const AI_TARGET_COUNT = 10;
 
 const AI_SAMPLE_SPECS: ReadonlyArray<{
@@ -468,6 +474,81 @@ async function fetchPexelsDrafts(
   }
 }
 
+async function fetchPicsumDrafts(targetCount: number): Promise<SeedPinDraft[]> {
+  const drafts: SeedPinDraft[] = [];
+  const seenIds = new Set<string>();
+
+  for (const page of [2, 3]) {
+    if (drafts.length >= targetCount) break;
+    try {
+      const res = await fetch(
+        `https://picsum.photos/v2/list?page=${page}&limit=40`,
+        {
+          signal: AbortSignal.timeout(15_000),
+          headers: { "User-Agent": "PinboardStudentProjectSeed/1.0" },
+        }
+      );
+      if (!res.ok) {
+        console.warn(
+          `Picsum API returned HTTP ${res.status} on page ${page}; continuing.`
+        );
+        continue;
+      }
+      const photos = (await res.json()) as PicsumPhotoPayload[];
+      for (const photo of photos) {
+        const mapped = mapPicsumPhotoToSeedDraft(photo);
+        if (mapped && !seenIds.has(mapped.id) && drafts.length < targetCount) {
+          seenIds.add(mapped.id);
+          drafts.push(mapped);
+        }
+      }
+    } catch (err) {
+      console.warn(`Failed to fetch Picsum page ${page}:`, err);
+    }
+  }
+
+  return drafts;
+}
+
+async function fetchClevelandDrafts(
+  targetCount: number
+): Promise<SeedPinDraft[]> {
+  const types = ["Photograph", "Print", "Ceramic", "Textile", "Drawing"];
+  const drafts: SeedPinDraft[] = [];
+  const seenIds = new Set<string>();
+
+  for (const type of types) {
+    if (drafts.length >= targetCount) break;
+    try {
+      const url = `https://openaccess-api.clevelandart.org/api/artworks/?has_image=1&cc0=1&type=${encodeURIComponent(type)}&limit=12`;
+      const res = await fetch(url, {
+        signal: AbortSignal.timeout(15_000),
+        headers: { "User-Agent": "PinboardStudentProjectSeed/1.0" },
+      });
+      if (!res.ok) {
+        console.warn(
+          `Cleveland Museum API returned HTTP ${res.status} for type "${type}"; continuing.`
+        );
+        continue;
+      }
+      const body = (await res.json()) as {
+        data?: ClevelandArtworkPayload[];
+      };
+      for (const artwork of body.data ?? []) {
+        const mapped = mapClevelandArtworkToSeedDraft(artwork);
+        if (mapped && !seenIds.has(mapped.id) && drafts.length < targetCount) {
+          seenIds.add(mapped.id);
+          drafts.push(mapped);
+        }
+      }
+    } catch (err) {
+      console.warn(`Failed to fetch Cleveland Museum type "${type}":`, err);
+    }
+  }
+
+  return drafts;
+}
+
 async function upsertPinWithImage(
   admin: SupabaseClient,
   ownerId: string,
@@ -603,7 +684,29 @@ async function main(): Promise<void> {
     `Met Collection pins: ${metInserted} inserted, ${metSkipped} already existed (fetched ${metDrafts.length}).`
   );
 
-  // 3. Seed ~40 Pexels pins (unverified) when PEXELS_API_KEY is provided
+  // 3. Seed ~40 Cleveland Museum of Art CC0 works (human_verified, keyless)
+  console.log(
+    `Checking Cleveland Museum of Art seed (${CLEVELAND_TARGET_COUNT} human_verified pins)...`
+  );
+  const clevelandDrafts = await fetchClevelandDrafts(CLEVELAND_TARGET_COUNT);
+  let clevelandInserted = 0;
+  let clevelandSkipped = 0;
+  for (const draft of clevelandDrafts) {
+    const outcome = await upsertPinWithImage(
+      admin,
+      adminUserId,
+      draft,
+      () => fetchAndCompressImage(draft.imageUrl ?? ""),
+      existingPinIds
+    );
+    if (outcome === "inserted") clevelandInserted++;
+    if (outcome === "skipped") clevelandSkipped++;
+  }
+  console.log(
+    `Cleveland Museum of Art pins: ${clevelandInserted} inserted, ${clevelandSkipped} already existed (fetched ${clevelandDrafts.length}).`
+  );
+
+  // 4. Seed ~40 modern photography pins (unverified): Pexels if API key set, otherwise keyless Picsum (Unsplash)
   const pexelsKey = loadOptionalEnvVar("PEXELS_API_KEY");
   const hasRealPexelsKey =
     pexelsKey &&
@@ -636,7 +739,24 @@ async function main(): Promise<void> {
     );
   } else {
     console.log(
-      "Skipping Pexels seed (set PEXELS_API_KEY in .env.local and re-run `pnpm run seed` to add ~40 unverified Pexels pins)."
+      `Checking Picsum (Unsplash) seed (${PICSUM_TARGET_COUNT} unverified pins)...`
+    );
+    const picsumDrafts = await fetchPicsumDrafts(PICSUM_TARGET_COUNT);
+    let picsumInserted = 0;
+    let picsumSkipped = 0;
+    for (const draft of picsumDrafts) {
+      const outcome = await upsertPinWithImage(
+        admin,
+        memberUserId,
+        draft,
+        () => fetchAndCompressImage(draft.imageUrl ?? ""),
+        existingPinIds
+      );
+      if (outcome === "inserted") picsumInserted++;
+      if (outcome === "skipped") picsumSkipped++;
+    }
+    console.log(
+      `Picsum (Unsplash) pins: ${picsumInserted} inserted, ${picsumSkipped} already existed (fetched ${picsumDrafts.length}).`
     );
   }
 

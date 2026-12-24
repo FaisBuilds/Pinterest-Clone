@@ -6,8 +6,10 @@ import { isValidUuid } from "@/lib/validation/pins";
 import {
   buildPngWithAiXmp,
   deterministicUuid,
+  mapClevelandArtworkToSeedDraft,
   mapMetObjectToSeedDraft,
   mapPexelsPhotoToSeedDraft,
+  mapPicsumPhotoToSeedDraft,
   normalizeSeedTags,
 } from "../../supabase/seed/helpers";
 
@@ -96,6 +98,87 @@ describe("seed idempotency and mapping helpers", () => {
     expect(mapped?.status).toBe("unverified");
     expect(mapped?.description).toContain("Jane Doe");
     expect(mapped?.sourceUrl).toBe("https://www.pexels.com/photo/98765/");
+  });
+
+  it("maps Picsum (Unsplash) photos to unverified drafts with aspect-preserving image URLs", () => {
+    const mapped = mapPicsumPhotoToSeedDraft({
+      id: "1025",
+      author: "Matthew Wiebe",
+      width: 4951,
+      height: 3301,
+      url: "https://unsplash.com/photos/U5rMrSI7Pn4",
+      download_url: "https://picsum.photos/id/1025/4951/3301",
+    });
+
+    expect(mapped).not.toBeNull();
+    expect(mapped?.id).toBe(deterministicUuid("picsum:1025"));
+    expect(mapped?.status).toBe("unverified");
+    expect(mapped?.declaration).toBe("not_sure");
+    expect(mapped?.description).toContain("Matthew Wiebe");
+    expect(mapped?.imageUrl).toBe("https://picsum.photos/id/1025/900/600");
+    expect(mapped?.sourceUrl).toBe("https://unsplash.com/photos/U5rMrSI7Pn4");
+
+    expect(mapPicsumPhotoToSeedDraft({ id: "" })).toBeNull();
+  });
+
+  it("maps CC0 pre-AI Cleveland Museum of Art works to human_verified drafts and rejects ineligible items", () => {
+    const valid = mapClevelandArtworkToSeedDraft({
+      id: 94979,
+      title: "Nathaniel Hurd",
+      creators: [
+        { description: "John Singleton Copley (American, 1738–1815)" },
+      ],
+      creation_date: "c. 1765",
+      creation_date_latest: 1770,
+      technique: "oil on canvas",
+      department: "American Painting and Sculpture",
+      type: "Painting",
+      share_license_status: "CC0",
+      url: "https://clevelandart.org/art/1915.534",
+      images: {
+        web: {
+          url: "https://openaccess-cdn.clevelandart.org/1915.534/1915.534_web.jpg",
+        },
+      },
+    });
+
+    expect(valid).not.toBeNull();
+    expect(valid?.id).toBe(deterministicUuid("cma:94979"));
+    expect(valid?.status).toBe("human_verified");
+    expect(valid?.declaration).toBe("human_made");
+    expect(valid?.imageUrl).toBe(
+      "https://openaccess-cdn.clevelandart.org/1915.534/1915.534_web.jpg"
+    );
+    expect(valid?.sourceUrl).toBe("https://clevelandart.org/art/1915.534");
+
+    // Reject non-CC0, missing image, or post-2015 artworks
+    expect(
+      mapClevelandArtworkToSeedDraft({
+        id: 1,
+        title: "Copyrighted Work",
+        share_license_status: "Copyrighted",
+        images: { web: { url: "https://example.com/a.jpg" } },
+      })
+    ).toBeNull();
+
+    expect(
+      mapClevelandArtworkToSeedDraft({
+        id: 2,
+        title: "No Image",
+        share_license_status: "CC0",
+        images: { web: { url: null } },
+      })
+    ).toBeNull();
+
+    expect(
+      mapClevelandArtworkToSeedDraft({
+        id: 3,
+        title: "Recent Work",
+        share_license_status: "CC0",
+        creation_date_latest: 2023,
+        images: { web: { url: "https://example.com/b.jpg" } },
+      })
+    ).toBeNull();
   });
 
   it("builds a PNG containing IPTC DigitalSourceType trainedAlgorithmicMedia XMP", async () => {

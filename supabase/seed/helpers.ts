@@ -26,6 +26,33 @@ export interface PexelsPhotoPayload {
   };
 }
 
+export interface PicsumPhotoPayload {
+  id: string;
+  author?: string;
+  width?: number;
+  height?: number;
+  url?: string;
+  download_url?: string;
+}
+
+export interface ClevelandArtworkPayload {
+  id: number;
+  title?: string | null;
+  creators?: Array<{ description?: string | null }> | null;
+  creation_date?: string | null;
+  creation_date_latest?: number | null;
+  technique?: string | null;
+  department?: string | null;
+  type?: string | null;
+  share_license_status?: string | null;
+  url?: string | null;
+  images?: {
+    web?: {
+      url?: string | null;
+    } | null;
+  } | null;
+}
+
 export interface SeedPinDraft {
   id: string;
   sourceKey: string;
@@ -170,6 +197,129 @@ export function mapPexelsPhotoToSeedDraft(
     sourceUrl: photo.url && /^https?:\/\//i.test(photo.url) ? photo.url : null,
     declaration: "not_sure",
     status: "unverified",
+    tags,
+    imageUrl,
+  };
+}
+
+export function mapPicsumPhotoToSeedDraft(
+  photo: PicsumPhotoPayload
+): SeedPinDraft | null {
+  const id = String(photo.id ?? "").trim();
+  if (!id) {
+    return null;
+  }
+
+  let imageUrl: string | null = null;
+  if (
+    typeof photo.width === "number" &&
+    typeof photo.height === "number" &&
+    photo.width > 0 &&
+    photo.height > 0
+  ) {
+    const targetWidth = 900;
+    const targetHeight = Math.max(
+      450,
+      Math.min(1400, Math.round((photo.height / photo.width) * targetWidth))
+    );
+    imageUrl = `https://picsum.photos/id/${encodeURIComponent(id)}/${targetWidth}/${targetHeight}`;
+  } else if (photo.download_url && /^https?:\/\//i.test(photo.download_url)) {
+    imageUrl = photo.download_url;
+  }
+
+  if (!imageUrl) {
+    return null;
+  }
+
+  const author = (photo.author ?? "Unsplash contributor").trim();
+  const title = `Photograph by ${author} (#${id})`.slice(0, 100);
+  const description =
+    `Photo by ${author} via Picsum (Unsplash license). Unverified contemporary photography reference.`.slice(
+      0,
+      500
+    );
+  const sourceKey = `picsum:${id}`;
+
+  const tags = normalizeSeedTags([
+    "photography",
+    "unsplash",
+    "reference",
+    "modern",
+    author,
+  ]);
+
+  return {
+    id: deterministicUuid(sourceKey),
+    sourceKey,
+    title,
+    description,
+    sourceUrl: photo.url && /^https?:\/\//i.test(photo.url) ? photo.url : null,
+    declaration: "not_sure",
+    status: "unverified",
+    tags,
+    imageUrl,
+  };
+}
+
+export function mapClevelandArtworkToSeedDraft(
+  artwork: ClevelandArtworkPayload
+): SeedPinDraft | null {
+  const imageUrl = artwork.images?.web?.url?.trim();
+  if (!imageUrl || !/^https?:\/\//i.test(imageUrl)) {
+    return null;
+  }
+
+  if (artwork.share_license_status && artwork.share_license_status !== "CC0") {
+    return null;
+  }
+
+  // Only auto-verify documented historical works made well before generative AI
+  if (
+    typeof artwork.creation_date_latest === "number" &&
+    artwork.creation_date_latest > 2015
+  ) {
+    return null;
+  }
+
+  const rawTitle = (artwork.title ?? "").trim();
+  if (!rawTitle) {
+    return null;
+  }
+
+  const title = rawTitle.slice(0, 100);
+  const artist = (
+    artwork.creators?.[0]?.description ?? "Unknown artist"
+  ).trim();
+  const date = (artwork.creation_date ?? "").trim();
+  const technique = (artwork.technique ?? "").trim();
+
+  const descParts = [
+    artist ? `Artist: ${artist}` : null,
+    date ? `Date: ${date}` : null,
+    technique ? `Technique: ${technique}` : null,
+    "Source: The Cleveland Museum of Art (CC0 Open Access).",
+  ].filter(Boolean);
+
+  const description = descParts.join(" · ").slice(0, 500);
+  const sourceKey = `cma:${artwork.id}`;
+
+  const tags = normalizeSeedTags([
+    "cleveland-art",
+    artwork.type ?? "",
+    artwork.department ?? "",
+    "open-access",
+    "design-history",
+  ]);
+
+  return {
+    id: deterministicUuid(sourceKey),
+    sourceKey,
+    title,
+    description,
+    sourceUrl:
+      artwork.url && /^https?:\/\//i.test(artwork.url) ? artwork.url : null,
+    declaration: "human_made",
+    status: "human_verified",
     tags,
     imageUrl,
   };
