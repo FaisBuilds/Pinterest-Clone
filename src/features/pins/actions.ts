@@ -236,6 +236,7 @@ export async function createPinAction(
       .from("pins-public")
       .upload(publicImagePath, processed.buffer, {
         contentType: processed.mimeType,
+        cacheControl: "31536000",
         upsert: false,
       });
 

@@ -50,12 +50,34 @@ export const metadata: Metadata = {
   },
 };
 
+function getSupabaseOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) return null;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
+  }
+}
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const supabaseOrigin = getSupabaseOrigin();
+
   return (
     <html
       lang="en"
       className={`${dmSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      {supabaseOrigin ? (
+        <head>
+          <link
+            rel="preconnect"
+            href={supabaseOrigin}
+            crossOrigin="anonymous"
+          />
+          <link rel="dns-prefetch" href={supabaseOrigin} />
+        </head>
+      ) : null}
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground">
         <SiteHeader />
         <div className="flex flex-1 flex-col md:pl-[72px]">{children}</div>

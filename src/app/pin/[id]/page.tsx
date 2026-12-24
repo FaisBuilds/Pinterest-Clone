@@ -18,6 +18,7 @@ import { VerificationRequestPanel } from "@/features/verification/components/ver
 import { getVerificationRequestForPin } from "@/features/verification/data";
 import { getHumanOnlyMode } from "@/features/verification/preference";
 import { HUMAN_ONLY_LIMITATION_TEXT } from "@/lib/validation/verification";
+import PinDetailLoading from "./loading";
 
 interface PinDetailPageProps {
   params: Promise<{ id: string }>;
@@ -412,14 +413,10 @@ export default function PinDetailPage({
   searchParams,
 }: PinDetailPageProps) {
   return (
-    <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
-      <Suspense
-        fallback={
-          <div className="mx-auto h-[520px] max-w-5xl animate-pulse rounded-[32px] bg-muted" />
-        }
-      >
+    <Suspense fallback={<PinDetailLoading />}>
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
         <PinDetailSection params={params} searchParams={searchParams} />
-      </Suspense>
-    </main>
+      </main>
+    </Suspense>
   );
 }

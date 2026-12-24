@@ -1,4 +1,3 @@
-import type { User } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { hasSupabasePublicEnv } from "@/lib/supabase/env";
@@ -9,30 +8,42 @@ import type { Profile, ProfileBoardSummary, ProfilePinSummary } from "./types";
 const PROFILE_COLUMNS =
   "id, username, display_name, avatar_url, bio, role, human_only, created_at, updated_at";
 
-export const getCurrentUser = cache(async (): Promise<User | null> => {
-  if (!hasSupabasePublicEnv()) {
-    return null;
-  }
+export interface AuthSessionUser {
+  id: string;
+  email: string | null;
+}
 
-  // Fast path for visitors without a Supabase session cookie
-  const cookieStore = await cookies();
-  const hasAuthCookie = cookieStore
-    .getAll()
-    .some(
-      (cookie) =>
-        cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token")
-    );
-  if (!hasAuthCookie) {
-    return null;
-  }
+export const getCurrentUser = cache(
+  async (): Promise<AuthSessionUser | null> => {
+    if (!hasSupabasePublicEnv()) {
+      return null;
+    }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getUser();
-  if (error) {
-    return null;
+    // Fast path for visitors without a Supabase session cookie
+    const cookieStore = await cookies();
+    const hasAuthCookie = cookieStore
+      .getAll()
+      .some(
+        (cookie) =>
+          cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token")
+      );
+    if (!hasAuthCookie) {
+      return null;
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.getClaims();
+    if (error || !data?.claims?.sub) {
+      return null;
+    }
+
+    const emailClaim = data.claims.email;
+    return {
+      id: data.claims.sub,
+      email: typeof emailClaim === "string" ? emailClaim : null,
+    };
   }
-  return data.user;
-});
+);
 
 export const getCurrentProfile = cache(async (): Promise<Profile | null> => {
   const user = await getCurrentUser();

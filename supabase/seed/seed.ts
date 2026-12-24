@@ -955,6 +955,7 @@ async function upsertPinWithImage(
     .from("pins-public")
     .upload(imagePath, image.buffer, {
       contentType: "image/webp",
+      cacheControl: "31536000",
       upsert: true,
     });
 

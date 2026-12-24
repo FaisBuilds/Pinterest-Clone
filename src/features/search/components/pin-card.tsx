@@ -1,6 +1,9 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import { PinStatusBadge } from "@/features/pins/components/pin-status-badge";
+import { setClickedPinPreview } from "@/features/pins/preview-store";
 import type { FeedPinItem } from "@/features/search/types";
 
 interface PinCardProps {
@@ -16,6 +19,7 @@ export function PinCard({ pin, priority = false }: PinCardProps) {
     <article data-testid="pin-card" className="group">
       <Link
         href={`/pin/${pin.id}`}
+        onClick={() => setClickedPinPreview(pin)}
         className="block rounded-2xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <div
@@ -28,6 +32,8 @@ export function PinCard({ pin, priority = false }: PinCardProps) {
             width={pin.width}
             height={pin.height}
             priority={priority}
+            loading={priority ? "eager" : "lazy"}
+            decoding="async"
             sizes="(max-width: 640px) 50vw, (max-width: 900px) 33vw, (max-width: 1200px) 25vw, (max-width: 1440px) 20vw, 17vw"
             className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.03]"
           />
